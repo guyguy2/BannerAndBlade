@@ -1,0 +1,623 @@
+package com.happypuppy.bannerandblade.input
+
+import com.badlogic.gdx.Input
+import com.badlogic.gdx.InputAdapter
+import com.badlogic.gdx.math.Vector2
+import com.badlogic.gdx.utils.viewport.ExtendViewport
+import com.happypuppy.bannerandblade.render.StrategicMapRenderer
+import com.happypuppy.bannerandblade.sim.ActiveModal
+import com.happypuppy.bannerandblade.sim.AudioStyle
+import com.happypuppy.bannerandblade.sim.BannerEngine
+import com.happypuppy.bannerandblade.sim.CampaignCatalog
+import com.happypuppy.bannerandblade.sim.ClassStance
+import com.happypuppy.bannerandblade.sim.CommanderId
+import com.happypuppy.bannerandblade.sim.CustomBiome
+import com.happypuppy.bannerandblade.sim.CustomFormationLayout
+import com.happypuppy.bannerandblade.sim.FormationId
+import com.happypuppy.bannerandblade.sim.FortTrainingRate
+import com.happypuppy.bannerandblade.sim.GamePhase
+import com.happypuppy.bannerandblade.sim.HazardLevel
+import com.happypuppy.bannerandblade.sim.Ruleset
+import com.happypuppy.bannerandblade.sim.Side
+import com.happypuppy.bannerandblade.sim.SimEvent
+import com.happypuppy.bannerandblade.sim.SquadAndVisibilitySystem
+import com.happypuppy.bannerandblade.sim.SupplyLength
+import com.happypuppy.bannerandblade.sim.UnitType
+import com.happypuppy.bannerandblade.ui.BannerHudAndModals
+import com.happypuppy.bannerandblade.ui.StartupSplashController
+import kotlin.math.hypot
+
+/**
+ * Pointer-isolated touch + hardware keyboard controller for Banner & Blade.
+ * Handles tap-select, drag A* routing, drag-to-join, map pan/pinch, tactical class stance deck,
+ * custom formation drag grid, and modal input isolation.
+ */
+class BannerInputController(
+    private val engine: BannerEngine,
+    private val uiViewport: ExtendViewport,
+    private val mapRenderer: StrategicMapRenderer,
+    private val splash: StartupSplashController,
+    private val hud: BannerHudAndModals,
+    private val onSaveRequested: () -> Unit,
+    private val onResetProgressRequested: () -> Unit,
+    private val onOpenPrivacy: () -> Unit,
+    private val onRateApp: () -> Unit,
+    private val onEvents: (List<SimEvent>) -> Unit,
+    private val onToast: (String, Boolean) -> Unit,
+    private val onExitApp: () -> Unit,
+) : InputAdapter() {
+
+    private val scratchVec = Vector2()
+    private val events = ArrayList<SimEvent>(8)
+
+    private var activeDragPointer = -1
+    private var draggingRoute = false
+    private var panningMap = false
+    private var lastTouchX = 0f
+    private var lastTouchY = 0f
+
+    // Two-finger pinch zoom state
+    private var pointer0Down = false
+    private var pointer1Down = false
+    private var p0X = 0f
+    private var p0Y = 0f
+    private var p1X = 0f
+    private var p1Y = 0f
+    private var lastPinchDist = 0f
+
+    // Custom formation grid drag target ("K", "B", or "A")
+    private var draggingFormationUnit: UnitType? = null
+
+    override fun touchDown(screenX: Int, screenY: Int, pointer: Int, button: Int): Boolean {
+        if (pointer == 0) {
+            pointer0Down = true; p0X = screenX.toFloat(); p0Y = screenY.toFloat()
+        } else if (pointer == 1) {
+            pointer1Down = true; p1X = screenX.toFloat(); p1Y = screenY.toFloat()
+            if (pointer0Down) {
+                lastPinchDist = hypot(p1X - p0X, p1Y - p0Y)
+                draggingRoute = false
+                panningMap = false
+            }
+            return true
+        }
+
+        if (splash.isActive) {
+            if (splash.skip()) {
+                engine.finishIntro()
+                emit(SimEvent.UiClick)
+            }
+            return true
+        }
+
+        uiViewport.unproject(scratchVec.set(screenX.toFloat(), screenY.toFloat()))
+        val wx = scratchVec.x
+        val wy = scratchVec.y
+
+        if (engine.activeModal != ActiveModal.NONE) {
+            return handleModalTouchDown(wx, wy, pointer)
+        }
+
+        return when (engine.phase) {
+            GamePhase.INTRO -> { engine.finishIntro(); true }
+            GamePhase.READY -> handleTitleTouch(wx, wy)
+            GamePhase.CAMPAIGN_SELECT -> handleCampaignSelectTouch(wx, wy)
+            GamePhase.CUSTOM_BATTLE -> handleCustomBattleTouch(wx, wy)
+            GamePhase.STRATEGIC_MAP -> handleStrategicTouchDown(wx, wy, pointer)
+            GamePhase.TACTICAL_BATTLE -> handleTacticalTouchDown(wx, wy)
+            GamePhase.PAUSED -> handlePauseModalTouch(wx, wy)
+            GamePhase.VICTORY, GamePhase.DEFEAT -> handleEndModalTouch(wx, wy)
+        }
+    }
+
+    override fun touchDragged(screenX: Int, screenY: Int, pointer: Int): Boolean {
+        if (pointer == 0) { p0X = screenX.toFloat(); p0Y = screenY.toFloat() }
+        else if (pointer == 1) { p1X = screenX.toFloat(); p1Y = screenY.toFloat() }
+
+        if (pointer0Down && pointer1Down && engine.phase == GamePhase.STRATEGIC_MAP && !engine.overviewOpen) {
+            val d = hypot(p1X - p0X, p1Y - p0Y)
+            if (lastPinchDist > 1f) {
+                val delta = (d - lastPinchDist) * 0.004f
+                engine.mapZoom = (engine.mapZoom + delta).coerceIn(0.85f, 1.85f)
+            }
+            lastPinchDist = d
+            return true
+        }
+
+        if (pointer != activeDragPointer) return false
+        uiViewport.unproject(scratchVec.set(screenX.toFloat(), screenY.toFloat()))
+        val wx = scratchVec.x
+        val wy = scratchVec.y
+
+        if (engine.activeModal == ActiveModal.FORMATION_EDITOR && draggingFormationUnit != null) {
+            updateCustomFormationDrag(wx, wy)
+            return true
+        }
+
+        if (engine.phase == GamePhase.STRATEGIC_MAP && engine.activeModal == ActiveModal.NONE) {
+            if (draggingRoute) {
+                val grid = mapRenderer.worldToGrid(wx, wy, engine)
+                if (grid != null) {
+                    engine.previewRouteForSelected(grid)
+                }
+                return true
+            }
+            if (panningMap && !engine.overviewOpen) {
+                engine.mapPanX = (engine.mapPanX + (wx - lastTouchX)).coerceIn(-220f, 220f)
+                engine.mapPanY = (engine.mapPanY + (wy - lastTouchY)).coerceIn(-140f, 140f)
+                lastTouchX = wx
+                lastTouchY = wy
+                return true
+            }
+        }
+        return false
+    }
+
+    override fun touchUp(screenX: Int, screenY: Int, pointer: Int, button: Int): Boolean {
+        if (pointer == 0) pointer0Down = false
+        if (pointer == 1) pointer1Down = false
+        if (pointer != activeDragPointer) return false
+
+        uiViewport.unproject(scratchVec.set(screenX.toFloat(), screenY.toFloat()))
+        val wx = scratchVec.x
+        val wy = scratchVec.y
+
+        if (draggingRoute && engine.phase == GamePhase.STRATEGIC_MAP) {
+            val grid = mapRenderer.worldToGrid(wx, wy, engine)
+            if (grid != null) {
+                events.clear()
+                if (engine.orderSelectedSquadTo(grid, events)) {
+                    onEvents(events)
+                }
+            }
+        }
+
+        draggingFormationUnit = null
+        draggingRoute = false
+        panningMap = false
+        activeDragPointer = -1
+        return true
+    }
+
+    override fun keyDown(keycode: Int): Boolean {
+        if (keycode == Input.Keys.BACK || keycode == Input.Keys.ESCAPE) {
+            if (engine.activeModal != ActiveModal.NONE) {
+                engine.activeModal = ActiveModal.NONE
+                emit(SimEvent.UiClick)
+                return true
+            }
+            when (engine.phase) {
+                GamePhase.STRATEGIC_MAP, GamePhase.TACTICAL_BATTLE -> {
+                    events.clear()
+                    engine.pauseGame(events)
+                    onEvents(events)
+                }
+                GamePhase.PAUSED -> {
+                    events.clear()
+                    engine.resumeGame(events)
+                    onEvents(events)
+                }
+                GamePhase.CAMPAIGN_SELECT, GamePhase.CUSTOM_BATTLE -> {
+                    engine.returnToTitle()
+                    emit(SimEvent.UiClick)
+                }
+                GamePhase.READY -> onExitApp()
+                else -> Unit
+            }
+            return true
+        }
+
+        events.clear()
+        when (keycode) {
+            Input.Keys.SPACE, Input.Keys.P -> {
+                if (engine.phase == GamePhase.STRATEGIC_MAP || engine.phase == GamePhase.TACTICAL_BATTLE) {
+                    engine.pauseGame(events)
+                } else if (engine.phase == GamePhase.PAUSED) {
+                    engine.resumeGame(events)
+                }
+            }
+            Input.Keys.V -> if (engine.phase == GamePhase.STRATEGIC_MAP) engine.toggleOverview(events)
+            Input.Keys.Z -> if (engine.activeEncounter != null) engine.commandEncounterBattle(events)
+            Input.Keys.J -> if (engine.phase == GamePhase.STRATEGIC_MAP) engine.joinSelectedWithNearest(events)
+            Input.Keys.F -> if (engine.phase == GamePhase.STRATEGIC_MAP || engine.phase == GamePhase.TACTICAL_BATTLE) {
+                val cur = engine.activeBattle?.playerFormation ?: engine.selectedSquad()?.formation ?: FormationId.ARCHER_GUARD
+                val nextIdx = (cur.ordinal + 1) % 5
+                engine.setPlayerFormation(FormationId.entries[nextIdx], events)
+            }
+            Input.Keys.NUM_1 -> if (engine.phase == GamePhase.STRATEGIC_MAP) engine.setSpeedScale(0f, events)
+            Input.Keys.NUM_2 -> if (engine.phase == GamePhase.STRATEGIC_MAP) engine.setSpeedScale(0.5f, events)
+            Input.Keys.NUM_3 -> if (engine.phase == GamePhase.STRATEGIC_MAP) engine.setSpeedScale(1.0f, events)
+            Input.Keys.NUM_4 -> if (engine.phase == GamePhase.STRATEGIC_MAP) engine.setSpeedScale(2.0f, events)
+            else -> return false
+        }
+        if (events.isNotEmpty()) onEvents(events)
+        return true
+    }
+
+    private fun handleTitleTouch(wx: Float, wy: Float): Boolean {
+        when {
+            hud.titleCampaignBtn.contains(wx, wy) -> { engine.openCampaignSelect(); emit(SimEvent.UiClick) }
+            hud.titleCustomBtn.contains(wx, wy) -> { engine.openCustomBattleSetup(); emit(SimEvent.UiClick) }
+            hud.titleSettingsBtn.contains(wx, wy) -> { engine.activeModal = ActiveModal.SETTINGS; emit(SimEvent.UiClick) }
+            hud.titleAboutBtn.contains(wx, wy) -> { engine.activeModal = ActiveModal.ABOUT; emit(SimEvent.UiClick) }
+        }
+        return true
+    }
+
+    private fun handleCampaignSelectTouch(wx: Float, wy: Float): Boolean {
+        for (i in hud.campaignCardRects.indices) {
+            if (hud.campaignCardRects[i].contains(wx, wy)) {
+                val id = CampaignCatalog.campaigns[i].id
+                if (id <= engine.saveData.unlockedCampaignId) {
+                    engine.selectedCampaignId = id
+                    emit(SimEvent.UiClick)
+                } else {
+                    onToast("Clear Campaign #${id - 1} to unlock!", true)
+                    emit(SimEvent.UiClick)
+                }
+                return true
+            }
+        }
+        if (hud.campaignBackBtn.contains(wx, wy)) {
+            engine.returnToTitle()
+            emit(SimEvent.UiClick)
+        } else if (hud.campaignLaunchBtn.contains(wx, wy)) {
+            engine.startCampaign(engine.selectedCampaignId)
+            emit(SimEvent.BattleZoomStart)
+        }
+        return true
+    }
+
+    private fun handleCustomBattleTouch(wx: Float, wy: Float): Boolean {
+        val cfg = engine.customConfig
+        when {
+            hud.customSeedPrevBtn.contains(wx, wy) -> { cfg.seed = (cfg.seed - 1L).coerceAtLeast(1L); emit(SimEvent.UiClick) }
+            hud.customSeedNextBtn.contains(wx, wy) -> { cfg.seed += 1L; emit(SimEvent.UiClick) }
+            hud.customBiomeBtn.contains(wx, wy) -> {
+                cfg.biome = CustomBiome.entries[(cfg.biome.ordinal + 1) % CustomBiome.entries.size]
+                emit(SimEvent.UiClick)
+            }
+            hud.customCommanderBtn.contains(wx, wy) -> {
+                cfg.commander = CommanderId.entries[(cfg.commander.ordinal + 1) % CommanderId.entries.size]
+                emit(SimEvent.UiClick)
+            }
+            hud.customSupplyBtn.contains(wx, wy) -> {
+                cfg.supplyLength = SupplyLength.entries[(cfg.supplyLength.ordinal + 1) % SupplyLength.entries.size]
+                emit(SimEvent.UiClick)
+            }
+            hud.customFortBtn.contains(wx, wy) -> {
+                cfg.fortTrainingRate = FortTrainingRate.entries[(cfg.fortTrainingRate.ordinal + 1) % FortTrainingRate.entries.size]
+                emit(SimEvent.UiClick)
+            }
+            hud.customWaterBtn.contains(wx, wy) -> {
+                cfg.waterDanger = HazardLevel.entries[(cfg.waterDanger.ordinal + 1) % HazardLevel.entries.size]
+                emit(SimEvent.UiClick)
+            }
+            hud.customMountainBtn.contains(wx, wy) -> {
+                cfg.mountainDanger = HazardLevel.entries[(cfg.mountainDanger.ordinal + 1) % HazardLevel.entries.size]
+                emit(SimEvent.UiClick)
+            }
+            hud.customFogBtn.contains(wx, wy) -> {
+                cfg.fogOfWar = !cfg.fogOfWar
+                emit(SimEvent.UiClick)
+            }
+            hud.customBackBtn.contains(wx, wy) -> { engine.returnToTitle(); emit(SimEvent.UiClick) }
+            hud.customLaunchBtn.contains(wx, wy) -> { engine.startCustomBattle(cfg); emit(SimEvent.BattleZoomStart) }
+        }
+        return true
+    }
+
+    private fun handleStrategicTouchDown(wx: Float, wy: Float, pointer: Int): Boolean {
+        val lay = engine.layout
+        events.clear()
+
+        // 1. Encounter ribbon takes top priority when visible
+        if (engine.activeEncounter != null) {
+            when {
+                lay.encounterCommandBtn.contains(wx, wy) -> {
+                    engine.commandEncounterBattle(events); onEvents(events); return true
+                }
+                lay.encounterAutoBtn.contains(wx, wy) -> {
+                    engine.autoResolveEncounter(events); onSaveRequested(); onEvents(events); return true
+                }
+                lay.encounterRetreatBtn.contains(wx, wy) -> {
+                    engine.retreatEncounter(events); onEvents(events); return true
+                }
+            }
+        }
+
+        // 2. Top HUD & speed controls
+        when {
+            lay.overviewBtn.contains(wx, wy) -> { engine.toggleOverview(events); onEvents(events); return true }
+            lay.pauseBtn.contains(wx, wy) -> { engine.pauseGame(events); onEvents(events); return true }
+            lay.settingsBtn.contains(wx, wy) -> { engine.activeModal = ActiveModal.SETTINGS; emit(SimEvent.UiClick); return true }
+        }
+        val speeds = floatArrayOf(0f, 0.5f, 1.0f, 2.0f)
+        for (i in 0 until 4) {
+            if (lay.speedButtons[i].contains(wx, wy)) {
+                engine.setSpeedScale(speeds[i], events)
+                onEvents(events)
+                return true
+            }
+        }
+
+        // 3. Squad Roster strip chips
+        val playerSquads = engine.squads.filter { it.side == Side.PLAYER && it.totalSoldiers > 0 }
+        for (i in 0 until minOf(playerSquads.size, lay.rosterChips.size)) {
+            if (lay.rosterChips[i].contains(wx, wy)) {
+                engine.selectedSquadId = playerSquads[i].id
+                engine.pathPreview = null
+                emit(SimEvent.UiClick)
+                return true
+            }
+        }
+
+        // 4. Bottom contextual command rail
+        when {
+            lay.stratSplitBtn.contains(wx, wy) -> {
+                val sq = engine.selectedSquad()
+                if (sq != null && sq.totalSoldiers > 1) {
+                    hud.splitTransfer = SquadAndVisibilitySystem.SplitTransfer(
+                        knights = if (sq.knights > 1) 1 else 0,
+                        barbarians = if (sq.knights <= 1 && sq.barbarians > 1) 1 else 0,
+                        archers = if (sq.knights <= 1 && sq.barbarians <= 1 && sq.archers > 1) 1 else 0,
+                        spies = if (sq.spies > 0 && sq.armedSoldiers > 0) 1 else 0,
+                    )
+                    engine.activeModal = ActiveModal.SPLIT_SQUAD
+                } else {
+                    onToast("Need 2+ soldiers to split squad", true)
+                }
+                emit(SimEvent.UiClick)
+                return true
+            }
+            lay.stratJoinBtn.contains(wx, wy) -> {
+                if (!engine.joinSelectedWithNearest(events)) {
+                    onToast("Move an ally adjacent (<=14 cap) to join", true)
+                }
+                onEvents(events)
+                return true
+            }
+            lay.stratFormationBtn.contains(wx, wy) -> {
+                engine.activeModal = ActiveModal.FORMATION_EDITOR
+                emit(SimEvent.UiClick)
+                return true
+            }
+            lay.stratHaltBtn.contains(wx, wy) -> {
+                engine.haltSelectedSquad(events)
+                onEvents(events)
+                return true
+            }
+            lay.stratOverviewBtn.contains(wx, wy) -> {
+                engine.toggleOverview(events)
+                onEvents(events)
+                return true
+            }
+        }
+
+        // 5. Playfield tap/drag
+        if (lay.playfieldRect.contains(wx, wy)) {
+            activeDragPointer = pointer
+            lastTouchX = wx
+            lastTouchY = wy
+
+            val grid = mapRenderer.worldToGrid(wx, wy, engine)
+            if (grid != null) {
+                val tappedFriend = playerSquads.firstOrNull {
+                    hypot((it.worldX - (grid.x + 0.5f)), (it.worldY - (grid.y + 0.5f))) <= 0.85f
+                }
+                if (tappedFriend != null) {
+                    engine.selectedSquadId = tappedFriend.id
+                    draggingRoute = true
+                    engine.previewRouteForSelected(grid)
+                    emit(SimEvent.UiClick)
+                    return true
+                }
+                if (engine.selectedSquad() != null) {
+                    draggingRoute = true
+                    engine.previewRouteForSelected(grid)
+                    return true
+                }
+            }
+            panningMap = true
+            return true
+        }
+        return false
+    }
+
+    private fun handleTacticalTouchDown(wx: Float, wy: Float): Boolean {
+        val lay = engine.layout
+        events.clear()
+        when {
+            lay.pauseBtn.contains(wx, wy) -> engine.pauseGame(events)
+            lay.settingsBtn.contains(wx, wy) -> { engine.activeModal = ActiveModal.SETTINGS; events.add(SimEvent.UiClick) }
+            lay.knightAdvanceBtn.contains(wx, wy) -> engine.setClassStance(UnitType.KNIGHT, ClassStance.ADVANCE, events)
+            lay.knightHoldBtn.contains(wx, wy) -> engine.setClassStance(UnitType.KNIGHT, ClassStance.HOLD, events)
+            lay.barbAdvanceBtn.contains(wx, wy) -> engine.setClassStance(UnitType.BARBARIAN, ClassStance.ADVANCE, events)
+            lay.barbHoldBtn.contains(wx, wy) -> engine.setClassStance(UnitType.BARBARIAN, ClassStance.HOLD, events)
+            lay.archerVolleyBtn.contains(wx, wy) -> engine.setClassStance(UnitType.ARCHER, ClassStance.VOLLEY, events)
+            lay.archerHoldFireBtn.contains(wx, wy) -> engine.setClassStance(UnitType.ARCHER, ClassStance.HOLD_FIRE, events)
+            lay.tacticalFormationBtn.contains(wx, wy) -> { engine.activeModal = ActiveModal.FORMATION_EDITOR; events.add(SimEvent.UiClick) }
+            lay.tacticalRetreatAllBtn.contains(wx, wy) -> engine.retreatAllTactical(events)
+        }
+        if (events.isNotEmpty()) onEvents(events)
+        return true
+    }
+
+    private fun handlePauseModalTouch(wx: Float, wy: Float): Boolean {
+        events.clear()
+        when {
+            hud.modalPrimaryBtn.contains(wx, wy) -> { engine.resumeGame(events); onEvents(events) }
+            hud.modalSecondaryBtn.contains(wx, wy) -> {
+                if (engine.currentCampaign.id == 100) engine.startCustomBattle(engine.customConfig)
+                else engine.startCampaign(engine.currentCampaign.id)
+                emit(SimEvent.BattleZoomStart)
+            }
+            hud.modalTertiaryBtn.contains(wx, wy) -> { engine.activeModal = ActiveModal.SETTINGS; emit(SimEvent.UiClick) }
+            hud.modalQuaternaryBtn.contains(wx, wy) -> { engine.returnToTitle(); emit(SimEvent.UiClick) }
+        }
+        return true
+    }
+
+    private fun handleEndModalTouch(wx: Float, wy: Float): Boolean {
+        onSaveRequested()
+        when {
+            hud.modalPrimaryBtn.contains(wx, wy) -> {
+                if (engine.phase == GamePhase.VICTORY && engine.currentCampaign.id in 1..9) {
+                    engine.startCampaign(engine.currentCampaign.id + 1)
+                } else if (engine.currentCampaign.id == 100) {
+                    engine.startCustomBattle(engine.customConfig)
+                } else {
+                    engine.startCampaign(engine.currentCampaign.id)
+                }
+                emit(SimEvent.BattleZoomStart)
+            }
+            hud.modalSecondaryBtn.contains(wx, wy) -> {
+                engine.openCampaignSelect()
+                emit(SimEvent.UiClick)
+            }
+        }
+        return true
+    }
+
+    private fun handleModalTouchDown(wx: Float, wy: Float, pointer: Int): Boolean {
+        when (engine.activeModal) {
+            ActiveModal.SETTINGS -> handleSettingsTouch(wx, wy)
+            ActiveModal.ABOUT -> handleAboutTouch(wx, wy)
+            ActiveModal.RESET_CONFIRM -> handleResetConfirmTouch(wx, wy)
+            ActiveModal.FORMATION_EDITOR -> handleFormationTouch(wx, wy, pointer)
+            ActiveModal.SPLIT_SQUAD -> handleSplitTouch(wx, wy)
+            ActiveModal.NONE -> Unit
+        }
+        return true
+    }
+
+    private fun handleSettingsTouch(wx: Float, wy: Float) {
+        val s = engine.settings
+        when {
+            hud.setAudioStyleBtn.contains(wx, wy) -> {
+                s.audioStyle = AudioStyle.entries[(s.audioStyle.ordinal + 1) % AudioStyle.entries.size]
+                onSaveRequested(); emit(SimEvent.UiClick)
+            }
+            hud.setMusicBtn.contains(wx, wy) -> { s.musicEnabled = !s.musicEnabled; onSaveRequested(); emit(SimEvent.UiClick) }
+            hud.setSfxBtn.contains(wx, wy) -> { s.sfxEnabled = !s.sfxEnabled; onSaveRequested(); emit(SimEvent.UiClick) }
+            hud.setHapticsBtn.contains(wx, wy) -> { s.hapticsEnabled = !s.hapticsEnabled; onSaveRequested(); emit(SimEvent.UiClick) }
+            hud.setRulesetBtn.contains(wx, wy) -> {
+                s.ruleset = if (s.ruleset == Ruleset.TACTICAL_16BIT) Ruleset.CLASSIC_1984 else Ruleset.TACTICAL_16BIT
+                onSaveRequested(); emit(SimEvent.UiClick)
+            }
+            hud.setAutoPauseBtn.contains(wx, wy) -> { s.autoPauseOnEncounter = !s.autoPauseOnEncounter; onSaveRequested(); emit(SimEvent.UiClick) }
+            hud.setReducedMotionBtn.contains(wx, wy) -> { s.reducedMotion = !s.reducedMotion; onSaveRequested(); emit(SimEvent.UiClick) }
+            hud.setAboutBtn.contains(wx, wy) -> { engine.activeModal = ActiveModal.ABOUT; emit(SimEvent.UiClick) }
+            hud.setResetBtn.contains(wx, wy) -> { engine.activeModal = ActiveModal.RESET_CONFIRM; emit(SimEvent.UiClick) }
+            hud.setCloseBtn.contains(wx, wy) -> { engine.activeModal = ActiveModal.NONE; onSaveRequested(); emit(SimEvent.UiClick) }
+        }
+    }
+
+    private fun handleAboutTouch(wx: Float, wy: Float) {
+        when {
+            hud.aboutPrivacyBtn.contains(wx, wy) -> { onOpenPrivacy(); emit(SimEvent.UiClick) }
+            hud.aboutRateBtn.contains(wx, wy) -> { onRateApp(); emit(SimEvent.UiClick) }
+            hud.aboutCloseBtn.contains(wx, wy) -> { engine.activeModal = ActiveModal.NONE; emit(SimEvent.UiClick) }
+        }
+    }
+
+    private fun handleResetConfirmTouch(wx: Float, wy: Float) {
+        when {
+            hud.resetCancelBtn.contains(wx, wy) -> { engine.activeModal = ActiveModal.SETTINGS; emit(SimEvent.UiClick) }
+            hud.resetConfirmBtn.contains(wx, wy) -> {
+                onResetProgressRequested()
+                engine.activeModal = ActiveModal.NONE
+                onToast("Progress reset", false)
+                emit(SimEvent.UiClick)
+            }
+        }
+    }
+
+    private fun handleFormationTouch(wx: Float, wy: Float, pointer: Int) {
+        for (i in 0 until 9) {
+            if (hud.formationSlotRects[i].contains(wx, wy)) {
+                events.clear()
+                engine.setPlayerFormation(FormationId.entries[i], events)
+                onSaveRequested()
+                onEvents(events)
+                return
+            }
+        }
+        if (hud.formationGridRect.contains(wx, wy)) {
+            val current = engine.activeBattle?.playerFormation ?: engine.selectedSquad()?.formation ?: FormationId.ARCHER_GUARD
+            if (current.isCustom) {
+                val custom = engine.saveData.customFormations[current] ?: CustomFormationLayout(current)
+                val grid = hud.formationGridRect
+                val pts = listOf(
+                    UnitType.KNIGHT to (grid.x + grid.w * custom.knightX to grid.y + grid.h * custom.knightY),
+                    UnitType.BARBARIAN to (grid.x + grid.w * custom.barbarianX to grid.y + grid.h * custom.barbarianY),
+                    UnitType.ARCHER to (grid.x + grid.w * custom.archerX to grid.y + grid.h * custom.archerY),
+                )
+                val nearest = pts.minByOrNull { hypot(it.second.first - wx, it.second.second - wy) }
+                if (nearest != null) {
+                    activeDragPointer = pointer
+                    draggingFormationUnit = nearest.first
+                    updateCustomFormationDrag(wx, wy)
+                }
+            } else {
+                onToast("Select slots 6-9 to customize positions", true)
+            }
+            return
+        }
+        if (hud.formationCloseBtn.contains(wx, wy)) {
+            engine.activeModal = ActiveModal.NONE
+            onSaveRequested()
+            emit(SimEvent.UiClick)
+        }
+    }
+
+    private fun updateCustomFormationDrag(wx: Float, wy: Float) {
+        val current = engine.activeBattle?.playerFormation ?: engine.selectedSquad()?.formation ?: return
+        if (!current.isCustom) return
+        val grid = hud.formationGridRect
+        val nx = ((wx - grid.x) / grid.w).coerceIn(0.08f, 0.92f)
+        val ny = ((wy - grid.y) / grid.h).coerceIn(0.12f, 0.88f)
+        val prev = engine.saveData.customFormations[current] ?: CustomFormationLayout(current)
+        val updated = when (draggingFormationUnit) {
+            UnitType.KNIGHT -> prev.copy(knightX = nx, knightY = ny)
+            UnitType.BARBARIAN -> prev.copy(barbarianX = nx, barbarianY = ny)
+            UnitType.ARCHER -> prev.copy(archerX = nx, archerY = ny)
+            else -> prev
+        }
+        engine.saveData.customFormations[current] = updated
+        engine.setPlayerFormation(current, events)
+    }
+
+    private fun handleSplitTouch(wx: Float, wy: Float) {
+        val sq = engine.selectedSquad() ?: run { engine.activeModal = ActiveModal.NONE; return }
+        val tr = hud.splitTransfer
+        fun canAdd(delta: Int): Boolean = tr.total + delta < sq.totalSoldiers
+
+        hud.splitTransfer = when {
+            hud.splitKnightsMinus.contains(wx, wy) && tr.knights > 0 -> tr.copy(knights = tr.knights - 1)
+            hud.splitKnightsPlus.contains(wx, wy) && tr.knights < sq.knights && canAdd(1) -> tr.copy(knights = tr.knights + 1)
+            hud.splitBarbMinus.contains(wx, wy) && tr.barbarians > 0 -> tr.copy(barbarians = tr.barbarians - 1)
+            hud.splitBarbPlus.contains(wx, wy) && tr.barbarians < sq.barbarians && canAdd(1) -> tr.copy(barbarians = tr.barbarians + 1)
+            hud.splitArchMinus.contains(wx, wy) && tr.archers > 0 -> tr.copy(archers = tr.archers - 1)
+            hud.splitArchPlus.contains(wx, wy) && tr.archers < sq.archers && canAdd(1) -> tr.copy(archers = tr.archers + 1)
+            hud.splitSpyMinus.contains(wx, wy) && tr.spies > 0 -> tr.copy(spies = tr.spies - 1)
+            hud.splitSpyPlus.contains(wx, wy) && tr.spies < sq.spies && canAdd(1) -> tr.copy(spies = tr.spies + 1)
+            hud.splitCancelBtn.contains(wx, wy) -> { engine.activeModal = ActiveModal.NONE; emit(SimEvent.UiClick); return }
+            hud.splitConfirmBtn.contains(wx, wy) -> {
+                events.clear()
+                val child = engine.splitSelectedSquad(tr, events)
+                if (child == null) onToast("Cannot split squad (20-squad cap or invalid count)", true)
+                engine.activeModal = ActiveModal.NONE
+                onEvents(events)
+                return
+            }
+            else -> return
+        }
+        emit(SimEvent.UiClick)
+    }
+
+    private fun emit(event: SimEvent) {
+        events.clear()
+        events.add(event)
+        onEvents(events)
+    }
+}

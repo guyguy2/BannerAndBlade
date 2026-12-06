@@ -1,4 +1,4 @@
-# Banner & Blade - Google Play Store Listing & App Content Reference (`en-US`)
+# Art of War: Banner & Blade - Google Play Store Listing & App Content Reference (`en-US`)
 
 - **Package:** `com.happypuppy.bannerandblade`
 - **App type:** Game · Free
@@ -11,9 +11,9 @@
 
 ## 1. Main Store Listing (`en-US`)
 
-### App name (14 / 30 chars)
+### App name (26 / 30 chars)
 ```text
-Banner & Blade
+Art of War: Banner & Blade
 ```
 
 ### Short description (79 / 80 chars)
@@ -22,7 +22,7 @@ See `short_desc.txt`.
 ### Full description (1496 / 4,000 chars)
 See `full_desc.txt`.
 
-### Release notes for `1.0.0 (1)` (452 / 500 chars)
+### Release notes for `1.0.1 (3)` (156 / 500 chars)
 See `release_notes.txt`.
 
 ---

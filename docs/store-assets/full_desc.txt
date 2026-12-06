@@ -1,4 +1,4 @@
-Banner & Blade is a 16-bit real-time maneuver and tactical combat strategy game built for Android with Tactical Pause-and-Order, terrain-aware touch routing, and live supply logistics.
+Art of War: Banner & Blade is a 16-bit real-time maneuver and tactical combat strategy game built for Android with Tactical Pause-and-Order, terrain-aware touch routing, and live supply logistics.
 
 REAL-TIME MANEUVER & SUPPLY LOGISTICS
 - Pure Maneuver Warfare: No base-building or mining. Command up to 20 active theater squads across an 18x11 strategic map with Split and Join squad logistics.

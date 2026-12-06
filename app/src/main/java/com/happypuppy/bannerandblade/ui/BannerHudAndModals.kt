@@ -192,10 +192,10 @@ class BannerHudAndModals(
             batch,
             sprites.font,
             layout,
-            "BANNER & BLADE",
+            "ART OF WAR: BANNER & BLADE",
             w * 0.5f,
             h * 0.34f,
-            scale = 1.25f * splash.contentScale,
+            scale = 0.86f * splash.contentScale,
             color = tmpColor.set(GameUiPalette.ACCENT_WARN.r, GameUiPalette.ACCENT_WARN.g, GameUiPalette.ACCENT_WARN.b, alpha),
         )
         GameUiPrimitives.drawCenteredText(
@@ -255,8 +255,9 @@ class BannerHudAndModals(
         batch.draw(kTex, cx + 56f - kW * 0.5f, cy + cardH - 122f, kW, kH)
         batch.draw(rTex, cx + cardW - 56f - rW * 0.5f, cy + cardH - 122f, rW, rH, 0, 0, rTex.width, rTex.height, true, false)
 
-        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "BANNER & BLADE", w * 0.5f, cy + cardH - 54f, 1.15f, GameUiPalette.ACCENT_WARN)
-        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "16-BIT TACTICAL MANEUVER WARFARE", w * 0.5f, cy + cardH - 102f, 0.50f, GameUiPalette.TEXT_PRIMARY)
+        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "ART OF WAR", w * 0.5f, cy + cardH - 32f, 0.54f, GameUiPalette.ACCENT_PRIMARY)
+        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "BANNER & BLADE", w * 0.5f, cy + cardH - 66f, 1.04f, GameUiPalette.ACCENT_WARN)
+        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "16-BIT TACTICAL MANEUVER WARFARE", w * 0.5f, cy + cardH - 106f, 0.50f, GameUiPalette.TEXT_PRIMARY)
         GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "\"Know terrain, guard supply, strike as one.\"", w * 0.5f, cy + cardH - 140f, 0.48f, GameUiPalette.TEXT_SECONDARY)
 
         GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "CAMPAIGN (10 THEATERS)", titleCampaignBtn.centerX, titleCampaignBtn.centerY, 0.72f, GameUiPalette.BG_CANVAS)
@@ -718,7 +719,7 @@ class BannerHudAndModals(
         GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "RULES: ${s.ruleset.displayName}", setRulesetBtn.centerX, setRulesetBtn.centerY, 0.46f)
         GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "AUTO-PAUSE: ${if (s.autoPauseOnEncounter) "ON" else "OFF"}", setAutoPauseBtn.centerX, setAutoPauseBtn.centerY, 0.46f)
         GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "REDUCED MOTION: ${if (s.reducedMotion) "ON" else "OFF"}", setReducedMotionBtn.centerX, setReducedMotionBtn.centerY, 0.44f)
-        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "ABOUT BANNER & BLADE", setAboutBtn.centerX, setAboutBtn.centerY, 0.44f)
+        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "ABOUT ART OF WAR", setAboutBtn.centerX, setAboutBtn.centerY, 0.44f)
 
         GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "RESET SAVE", setResetBtn.centerX, setResetBtn.centerY, 0.52f, GameUiPalette.BG_CANVAS)
         GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "DONE", setCloseBtn.centerX, setCloseBtn.centerY, 0.56f, GameUiPalette.BG_CANVAS)
@@ -745,7 +746,7 @@ class BannerHudAndModals(
         val lw = lh * (logo.width.toFloat() / logo.height.coerceAtLeast(1).toFloat())
         batch.draw(logo, card.centerX - lw * 0.5f, card.y + card.h - 108f, lw, lh)
 
-        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "BANNER & BLADE", card.centerX, card.y + card.h - 126f, 0.78f, GameUiPalette.ACCENT_WARN)
+        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "ART OF WAR: BANNER & BLADE", card.centerX, card.y + card.h - 126f, 0.60f, GameUiPalette.ACCENT_WARN)
         GameUiPrimitives.drawCenteredText(
             batch, sprites.font, layout,
             "v${buildInfo.versionName} (${buildInfo.versionCode}) | MIT License",

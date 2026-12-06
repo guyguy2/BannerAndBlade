@@ -1,4 +1,4 @@
-# Banner & Blade
+# Art of War: Banner & Blade
 
 A 16-bit libGDX (Kotlin) real-time maneuver and tactical combat spiritual successor to *The Ancient Art of War* (1984, Evryware / Broderbund), built for Android phones with Tactical Pause-and-Order, A* terrain-aware touch routing, live supply tethers, custom 16-bit pixel art, and synthesized 16-bit audio.
 

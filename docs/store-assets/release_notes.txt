@@ -1,6 +1,3 @@
-Initial 1.0.0 release of Banner & Blade:
-- Real-time maneuver warfare with Tactical Pause-and-Order, supply tethers, and terrain concealment
-- Side-view 14v14 tactical battles with 5 preset + 4 custom formations and class stance controls
-- 10 handcrafted campaigns against 8 AI Commanders plus a seeded Custom Battle Generator
-- Orchestral 16-Bit and PC Speaker 1984 audio styles, haptics, and Reduced Motion
-- 100% offline, zero ads, and zero tracking
+What's new in 1.0.1 (3):
+- Renamed to Art of War: Banner & Blade across launcher icon, title screen, and store listing
+- Updated feature graphic and title/about screenshots

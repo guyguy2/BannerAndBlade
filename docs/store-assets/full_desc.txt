@@ -1,0 +1,18 @@
+Banner & Blade is a 16-bit real-time maneuver and tactical combat strategy game built for Android with Tactical Pause-and-Order, terrain-aware touch routing, and live supply logistics.
+
+REAL-TIME MANEUVER & SUPPLY LOGISTICS
+- Pure Maneuver Warfare: No base-building or mining. Command up to 20 active theater squads across an 18x11 strategic map with Split and Join squad logistics.
+- RPS Unit Triangle & Spies: Outsmart foes with Knights, Barbarians, Archers, and fast 2x-vision non-combatant Spies who lift Fog of War.
+- Terrain & Supply Tethers: Use Forests for concealment, Mountains for high ground, Forts for defense and recruitment, and Villages to maintain vital supply tethers.
+
+SIDE-VIEW TACTICAL COMBAT & 8 AI COMMANDERS
+- Engage in side-view 14v14 skirmishes with 5 built-in formations plus 4 customizable drag-grid formation slots and class stance orders (ADVANCE, HOLD, VOLLEY, HOLD FIRE, RETREAT).
+- Face 8 distinct AI Commanders across 10 handcrafted campaigns, or generate endless scenarios across 5 biomes with the seeded Custom Battle Generator.
+
+DUAL RULESETS, AUDIO & ACCESSIBILITY
+- Switch between Tactical 16-Bit and strict Classic 1984 rulesets, and toggle 16-Bit Orchestral or PC Speaker 1984 music, haptics, and Reduced Motion.
+
+100% OFFLINE & AD-FREE
+Zero ads, zero accounts, zero tracking, and zero internet permission required. Your campaign saves and custom formations stay privately on your device.
+
+Source code & feedback: https://github.com/guyguy2/BannerAndBlade

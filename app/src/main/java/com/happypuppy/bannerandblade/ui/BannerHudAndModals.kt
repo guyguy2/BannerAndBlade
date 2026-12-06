@@ -248,8 +248,12 @@ class BannerHudAndModals(
         batch.begin()
         val kTex = sprites.get("knight_blue_slash")
         val rTex = sprites.get("knight_red_slash")
-        batch.draw(kTex, cx + 26f, cy + cardH - 122f, 60f, 60f)
-        batch.draw(rTex, cx + cardW - 86f, cy + cardH - 122f, 60f, 60f, 0, 0, rTex.width, rTex.height, true, false)
+        val kH = 60f
+        val kW = kH * (kTex.width.toFloat() / kTex.height.coerceAtLeast(1).toFloat())
+        val rH = 60f
+        val rW = rH * (rTex.width.toFloat() / rTex.height.coerceAtLeast(1).toFloat())
+        batch.draw(kTex, cx + 56f - kW * 0.5f, cy + cardH - 122f, kW, kH)
+        batch.draw(rTex, cx + cardW - 56f - rW * 0.5f, cy + cardH - 122f, rW, rH, 0, 0, rTex.width, rTex.height, true, false)
 
         GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "BANNER & BLADE", w * 0.5f, cy + cardH - 54f, 1.15f, GameUiPalette.ACCENT_WARN)
         GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "16-BIT TACTICAL MANEUVER WARFARE", w * 0.5f, cy + cardH - 102f, 0.50f, GameUiPalette.TEXT_PRIMARY)

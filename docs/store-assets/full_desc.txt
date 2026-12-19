@@ -1,5 +1,7 @@
 Art of War: Banner & Blade is a 16-bit real-time maneuver and tactical combat strategy game built for Android with Tactical Pause-and-Order, terrain-aware touch routing, and live supply logistics.
 
+100% offline-first and ad-free - no ads, no accounts, and no internet required.
+
 REAL-TIME MANEUVER & SUPPLY LOGISTICS
 - Pure Maneuver Warfare: No base-building or mining. Command up to 20 active theater squads across an 18x11 strategic map with Split and Join squad logistics.
 - RPS Unit Triangle & Spies: Outsmart foes with Knights, Barbarians, Archers, and fast 2x-vision non-combatant Spies who lift Fog of War.

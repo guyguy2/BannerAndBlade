@@ -735,6 +735,7 @@ class BannerHudAndModals(
         aboutCloseBtn = SimRect(card.centerX - 110f, card.y + 24f, 220f, 50f)
 
         shapes.begin(ShapeRenderer.ShapeType.Filled)
+        GameUiPrimitives.drawRoundedRectFilled(shapes, card.centerX - 182f, card.y + card.h - 202f, 364f, 28f, 14f, GameUiPalette.SURFACE_ELEVATED)
         GameUiPrimitives.drawButtonFilled(shapes, aboutPrivacyBtn, GameUiPalette.SURFACE_ELEVATED)
         GameUiPrimitives.drawButtonFilled(shapes, aboutRateBtn, GameUiPalette.SURFACE_ELEVATED)
         GameUiPrimitives.drawButtonFilled(shapes, aboutCloseBtn, GameUiPalette.ACCENT_PRIMARY)
@@ -752,8 +753,8 @@ class BannerHudAndModals(
             "v${buildInfo.versionName} (${buildInfo.versionCode}) | MIT License",
             card.centerX, card.y + card.h - 158f, 0.48f, GameUiPalette.TEXT_SECONDARY,
         )
-        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "Offline-first - No data collected", card.centerX, card.y + card.h - 188f, 0.52f, GameUiPalette.ACCENT_SUCCESS)
-        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "HappyPuppyApps | Homage to 1984 Tactical RTT", card.centerX, card.y + card.h - 218f, 0.44f, GameUiPalette.TEXT_SECONDARY)
+        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "Offline - Ad-free - No data collected", card.centerX, card.y + card.h - 188f, 0.50f, GameUiPalette.ACCENT_SUCCESS)
+        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "Happy Puppy Apps | Homage to 1984 Tactical RTT", card.centerX, card.y + card.h - 224f, 0.44f, GameUiPalette.TEXT_SECONDARY)
 
         GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "PRIVACY POLICY", aboutPrivacyBtn.centerX, aboutPrivacyBtn.centerY, 0.48f)
         GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "RATE ON PLAY", aboutRateBtn.centerX, aboutRateBtn.centerY, 0.48f)

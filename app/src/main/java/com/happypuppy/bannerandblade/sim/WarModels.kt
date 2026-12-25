@@ -599,16 +599,190 @@ class BannerLayout {
     var modalCard: SimRect = SimRect()
         private set
 
+    // Encounter card rect
+    var encounterCard: SimRect = SimRect()
+        private set
+
+    // Title screen layout
+    var titleCard: SimRect = SimRect()
+        private set
+    var titleCampaignBtn: SimRect = SimRect()
+        private set
+    var titleCustomBtn: SimRect = SimRect()
+        private set
+    var titleSettingsBtn: SimRect = SimRect()
+        private set
+    var titleAboutBtn: SimRect = SimRect()
+        private set
+
+    // Campaign Select layout
+    val campaignCardRects = Array(10) { SimRect() }
+    var campaignHeaderY: Float = 0f
+        private set
+    var campaignLessonY: Float = 0f
+        private set
+    var campaignLaunchBtn: SimRect = SimRect()
+        private set
+    var campaignBackBtn: SimRect = SimRect()
+        private set
+
+    // Custom Battle Generator layout
+    var customCard: SimRect = SimRect()
+        private set
+    var customSeedPrevBtn: SimRect = SimRect()
+        private set
+    var customSeedNextBtn: SimRect = SimRect()
+        private set
+    var customBiomeBtn: SimRect = SimRect()
+        private set
+    var customCommanderBtn: SimRect = SimRect()
+        private set
+    var customSupplyBtn: SimRect = SimRect()
+        private set
+    var customFortBtn: SimRect = SimRect()
+        private set
+    var customWaterBtn: SimRect = SimRect()
+        private set
+    var customMountainBtn: SimRect = SimRect()
+        private set
+    var customFogBtn: SimRect = SimRect()
+        private set
+    var customLaunchBtn: SimRect = SimRect()
+        private set
+    var customBackBtn: SimRect = SimRect()
+        private set
+
+    // Pause / End modal button rects
+    var pausePrimaryBtn: SimRect = SimRect()
+        private set
+    var pauseSecondaryBtn: SimRect = SimRect()
+        private set
+    var pauseTertiaryBtn: SimRect = SimRect()
+        private set
+    var pauseQuaternaryBtn: SimRect = SimRect()
+        private set
+    var endPrimaryBtn: SimRect = SimRect()
+        private set
+    var endSecondaryBtn: SimRect = SimRect()
+        private set
+
+    // Settings modal layout
+    var settingsCard: SimRect = SimRect()
+        private set
+    var settingsTitleY: Float = 0f
+        private set
+    var settingsSectionHeaderY: Float = 0f
+        private set
+    var setAudioStyleBtn: SimRect = SimRect()
+        private set
+    var setMusicBtn: SimRect = SimRect()
+        private set
+    var setSfxBtn: SimRect = SimRect()
+        private set
+    var setHapticsBtn: SimRect = SimRect()
+        private set
+    var setRulesetBtn: SimRect = SimRect()
+        private set
+    var setAutoPauseBtn: SimRect = SimRect()
+        private set
+    var setReducedMotionBtn: SimRect = SimRect()
+        private set
+    var setAboutBtn: SimRect = SimRect()
+        private set
+    var setResetBtn: SimRect = SimRect()
+        private set
+    var setCloseBtn: SimRect = SimRect()
+        private set
+
+    // About modal layout
+    var aboutCard: SimRect = SimRect()
+        private set
+    var aboutLogoBottomY: Float = 0f
+        private set
+    var aboutAppNameY: Float = 0f
+        private set
+    var aboutVersionY: Float = 0f
+        private set
+    var aboutTrustPill: SimRect = SimRect()
+        private set
+    var aboutStudioY: Float = 0f
+        private set
+    var aboutPrivacyBtn: SimRect = SimRect()
+        private set
+    var aboutRateBtn: SimRect = SimRect()
+        private set
+    var aboutCloseBtn: SimRect = SimRect()
+        private set
+
+    // Reset confirm modal layout
+    var resetCard: SimRect = SimRect()
+        private set
+    var resetCancelBtn: SimRect = SimRect()
+        private set
+    var resetConfirmBtn: SimRect = SimRect()
+        private set
+
+    // Formation editor modal layout (2-column 9 slots, each >= 48u tall)
+    var formationCard: SimRect = SimRect()
+        private set
+    var formationTitleY: Float = 0f
+        private set
+    var formationColHeaderY: Float = 0f
+        private set
+    val formationSlotRects = Array(9) { SimRect() }
+    var formationGridRect: SimRect = SimRect()
+        private set
+    var formationHintY: Float = 0f
+        private set
+    var formationCloseBtn: SimRect = SimRect()
+        private set
+
+    // Split squad modal layout
+    var splitCard: SimRect = SimRect()
+        private set
+    var splitKnightsMinus: SimRect = SimRect()
+        private set
+    var splitKnightsPlus: SimRect = SimRect()
+        private set
+    var splitBarbMinus: SimRect = SimRect()
+        private set
+    var splitBarbPlus: SimRect = SimRect()
+        private set
+    var splitArchMinus: SimRect = SimRect()
+        private set
+    var splitArchPlus: SimRect = SimRect()
+        private set
+    var splitSpyMinus: SimRect = SimRect()
+        private set
+    var splitSpyPlus: SimRect = SimRect()
+        private set
+    var splitConfirmBtn: SimRect = SimRect()
+        private set
+    var splitCancelBtn: SimRect = SimRect()
+        private set
+
+    // Toast banner rect
+    var toastRect: SimRect = SimRect()
+        private set
+
+    init {
+        recompute(BASE_WORLD_W, BASE_WORLD_H)
+    }
+
     fun recompute(worldW: Float, worldH: Float, safeTopInset: Float = 0f, safeBottomInset: Float = 0f) {
         this.worldW = worldW
         this.worldH = worldH
         this.safeTopInset = safeTopInset.coerceIn(0f, 32f)
         this.safeBottomInset = safeBottomInset.coerceIn(0f, 28f)
 
+        val usableBottom = this.safeBottomInset
+        val usableTop = worldH - this.safeTopInset
+        val usableH = (usableTop - usableBottom).coerceAtLeast(360f)
+
         val topBarH = 52f
-        val topY = worldH - topBarH - this.safeTopInset
+        val topY = usableTop - topBarH
         val botH = 76f
-        val botY = this.safeBottomInset
+        val botY = usableBottom
 
         topHudRect = SimRect(0f, topY, worldW, topBarH)
         bottomRailRect = SimRect(0f, botY, worldW, botH)
@@ -630,9 +804,9 @@ class BannerLayout {
             sx += speedW + speedGap
         }
 
-        // Squad roster strip just below Top HUD
-        val chipW = 54f
-        val chipH = 30f
+        // Squad roster strip just below Top HUD (>= 48u touch target height & width)
+        val chipW = 68f
+        val chipH = 48f
         val chipY = topY - chipH - 6f
         var cx = pad
         for (i in rosterChips.indices) {
@@ -640,15 +814,19 @@ class BannerLayout {
             cx += chipW + 8f
         }
 
-        // Encounter banner centered below roster
-        val encY = topY - 88f
+        // Encounter banner centered cleanly below roster strip (>= 8u gap below rosterChips)
         val encBtnW = 126f
+        val encBtnH = 48f
+        val encCardH = 92f
+        val encCardTop = chipY - 10f
+        val encY = encCardTop - encCardH + 10f
         val encStartX = worldW * 0.5f - (encBtnW * 3 + 20f) * 0.5f
-        encounterCommandBtn = SimRect(encStartX, encY, encBtnW, 48f)
-        encounterAutoBtn = SimRect(encStartX + encBtnW + 10f, encY, encBtnW, 48f)
-        encounterRetreatBtn = SimRect(encStartX + (encBtnW + 10f) * 2f, encY, encBtnW, 48f)
+        encounterCommandBtn = SimRect(encStartX, encY, encBtnW, encBtnH)
+        encounterAutoBtn = SimRect(encStartX + encBtnW + 10f, encY, encBtnW, encBtnH)
+        encounterRetreatBtn = SimRect(encStartX + (encBtnW + 10f) * 2f, encY, encBtnW, encBtnH)
+        encounterCard = SimRect(encStartX - 16f, encY - 10f, encBtnW * 3f + 20f + 32f, encCardH)
 
-        // Strategic bottom rail (5 wide >=48u tall buttons)
+        // Strategic bottom rail (5 wide >= 48u tall buttons)
         val railBtnH = 56f
         val railBtnY = botY + (botH - railBtnH) * 0.5f
         val stratGap = 12f
@@ -661,26 +839,190 @@ class BannerLayout {
         stratOverviewBtn = SimRect(stratStartX + (stratW + stratGap) * 4f, railBtnY, stratW, railBtnH)
 
         // Tactical bottom stance deck (3 unit class groups + Formation + Retreat All)
-        val tGap = 8f
-        val stanceW = 84f
-        val totalDeckW = stanceW * 6 + tGap * 7 + 96f * 2
+        val pairGap = 8f
+        val groupGap = 12f
+        val stanceW = 104f
+        val holdFireW = 120f
+        val actionW = 108f
+        val totalDeckW = stanceW * 5f + holdFireW + actionW * 2f + pairGap * 4f + groupGap * 3f
         val deckScale = ((worldW - pad * 2f) / totalDeckW).coerceAtMost(1f)
         val wStance = stanceW * deckScale
-        val wAction = 96f * deckScale
-        val g = tGap * deckScale
-        var tx = worldW * 0.5f - (wStance * 6 + g * 7 + wAction * 2) * 0.5f
-        knightAdvanceBtn = SimRect(tx, railBtnY, wStance, railBtnH); tx += wStance + g
-        knightHoldBtn = SimRect(tx, railBtnY, wStance, railBtnH); tx += wStance + g * 1.4f
-        barbAdvanceBtn = SimRect(tx, railBtnY, wStance, railBtnH); tx += wStance + g
-        barbHoldBtn = SimRect(tx, railBtnY, wStance, railBtnH); tx += wStance + g * 1.4f
-        archerVolleyBtn = SimRect(tx, railBtnY, wStance, railBtnH); tx += wStance + g
-        archerHoldFireBtn = SimRect(tx, railBtnY, wStance, railBtnH); tx += wStance + g * 1.4f
-        tacticalFormationBtn = SimRect(tx, railBtnY, wAction, railBtnH); tx += wAction + g
+        val wHoldFire = holdFireW * deckScale
+        val wAction = actionW * deckScale
+        val gPair = pairGap * deckScale
+        val gGroup = groupGap * deckScale
+        var tx = worldW * 0.5f - (totalDeckW * deckScale) * 0.5f
+        knightAdvanceBtn = SimRect(tx, railBtnY, wStance, railBtnH); tx += wStance + gPair
+        knightHoldBtn = SimRect(tx, railBtnY, wStance, railBtnH); tx += wStance + gGroup
+        barbAdvanceBtn = SimRect(tx, railBtnY, wStance, railBtnH); tx += wStance + gPair
+        barbHoldBtn = SimRect(tx, railBtnY, wStance, railBtnH); tx += wStance + gGroup
+        archerVolleyBtn = SimRect(tx, railBtnY, wStance, railBtnH); tx += wStance + gPair
+        archerHoldFireBtn = SimRect(tx, railBtnY, wHoldFire, railBtnH); tx += wHoldFire + gGroup
+        tacticalFormationBtn = SimRect(tx, railBtnY, wAction, railBtnH); tx += wAction + gPair
         tacticalRetreatAllBtn = SimRect(tx, railBtnY, wAction, railBtnH)
 
+        // Generic Pause / End modal card
         val cw = 520f.coerceAtMost(worldW - 40f)
-        val ch = 410f.coerceAtMost(worldH - 40f)
-        modalCard = SimRect((worldW - cw) * 0.5f, (worldH - ch) * 0.5f, cw, ch)
+        val ch = 410f.coerceAtMost(usableH - 20f)
+        modalCard = SimRect((worldW - cw) * 0.5f, usableBottom + (usableH - ch) * 0.5f, cw, ch)
+
+        val modalBtnW = modalCard.w - 64f
+        val modalBtnX = modalCard.x + 32f
+        pausePrimaryBtn = SimRect(modalBtnX, modalCard.y + 228f, modalBtnW, 52f)
+        pauseSecondaryBtn = SimRect(modalBtnX, modalCard.y + 166f, modalBtnW, 52f)
+        pauseTertiaryBtn = SimRect(modalBtnX, modalCard.y + 104f, modalBtnW, 52f)
+        pauseQuaternaryBtn = SimRect(modalBtnX, modalCard.y + 42f, modalBtnW, 52f)
+        endPrimaryBtn = SimRect(modalBtnX, modalCard.y + 104f, modalBtnW, 54f)
+        endSecondaryBtn = SimRect(modalBtnX, modalCard.y + 38f, modalBtnW, 52f)
+
+        // Title screen card
+        val tCardW = 640f.coerceAtMost(worldW - 40f)
+        val tCardH = 380f.coerceAtMost(usableH - 20f)
+        val tcx = (worldW - tCardW) * 0.5f
+        val tcy = usableBottom + (usableH - tCardH) * 0.5f
+        titleCard = SimRect(tcx, tcy, tCardW, tCardH)
+        titleCampaignBtn = SimRect(tcx + 36f, tcy + 128f, tCardW - 72f, 54f)
+        titleCustomBtn = SimRect(tcx + 36f, tcy + 66f, (tCardW - 84f) * 0.5f, 50f)
+        titleSettingsBtn = SimRect(titleCustomBtn.x + titleCustomBtn.w + 12f, tcy + 66f, (tCardW - 84f) * 0.5f, 50f)
+        titleAboutBtn = SimRect(tcx + tCardW * 0.5f - 104f, tcy + 10f, 208f, 48f)
+
+        // Campaign Select layout (10 cards in 2x5 grid with clear header/portrait/text bands)
+        val cPadX = 14f
+        val cGapX = 8f
+        val cGapY = 10f
+        val cCardW = (worldW - cPadX * 2f - cGapX * 4f) / 5f
+        campaignHeaderY = usableTop - 22f
+        val cBackY = usableBottom + 12f
+        campaignBackBtn = SimRect(24f, cBackY, 148f, 50f)
+        campaignLaunchBtn = SimRect(worldW - 24f - 230f, cBackY, 230f, 50f)
+        val cGridTop = campaignHeaderY - 22f
+        val cLessonBand = 46f
+        val cAvailGridH = (cGridTop - (cBackY + campaignBackBtn.h + cLessonBand)).coerceAtLeast(260f)
+        val cCardH = ((cAvailGridH - cGapY) * 0.5f).coerceIn(132f, 146f)
+        val cTopRowY = cGridTop - cCardH
+        val cBotRowY = cTopRowY - cGapY - cCardH
+        campaignLessonY = (cBotRowY + cBackY + campaignBackBtn.h) * 0.5f
+        for (i in 0 until 10) {
+            val row = i / 5
+            val col = i % 5
+            val rx = cPadX + col * (cCardW + cGapX)
+            val ry = if (row == 0) cTopRowY else cBotRowY
+            campaignCardRects[i] = SimRect(rx, ry, cCardW, cCardH)
+        }
+
+        // Custom Battle Generator layout
+        val cbCardW = (worldW - 88f).coerceAtMost(920f)
+        val cbCardH = (usableH - 24f).coerceAtMost(492f)
+        customCard = SimRect((worldW - cbCardW) * 0.5f, usableBottom + (usableH - cbCardH) * 0.5f, cbCardW, cbCardH)
+        val cbRowH = 50f
+        val cbCol1X = customCard.x + 24f
+        val cbCol2X = customCard.x + customCard.w * 0.52f
+        val cbHalfW = customCard.w * 0.44f
+        customSeedPrevBtn = SimRect(cbCol1X, customCard.y + customCard.h - 118f, 52f, cbRowH)
+        customSeedNextBtn = SimRect(cbCol1X + cbHalfW - 52f, customCard.y + customCard.h - 118f, 52f, cbRowH)
+        customBiomeBtn = SimRect(cbCol1X, customCard.y + customCard.h - 180f, cbHalfW, cbRowH)
+        customCommanderBtn = SimRect(cbCol1X, customCard.y + customCard.h - 242f, cbHalfW, cbRowH)
+        customSupplyBtn = SimRect(cbCol1X, customCard.y + customCard.h - 304f, cbHalfW, cbRowH)
+        customFortBtn = SimRect(cbCol2X, customCard.y + customCard.h - 118f, cbHalfW, cbRowH)
+        customWaterBtn = SimRect(cbCol2X, customCard.y + customCard.h - 180f, cbHalfW, cbRowH)
+        customMountainBtn = SimRect(cbCol2X, customCard.y + customCard.h - 242f, cbHalfW, cbRowH)
+        customFogBtn = SimRect(cbCol2X, customCard.y + customCard.h - 304f, cbHalfW, cbRowH)
+        customBackBtn = SimRect(cbCol1X, customCard.y + 18f, 160f, 52f)
+        customLaunchBtn = SimRect(customCard.x + customCard.w - 24f - 230f, customCard.y + 18f, 230f, 52f)
+
+        // Settings modal layout (700x430, 50u rows for 0.53-0.55 typography)
+        val sCardW = 700f.coerceAtMost(worldW - 40f)
+        val sCardH = 430f.coerceAtMost(usableH - 16f)
+        settingsCard = SimRect((worldW - sCardW) * 0.5f, usableBottom + (usableH - sCardH) * 0.5f, sCardW, sCardH)
+        val sCol1 = settingsCard.x + 24f
+        val sBtnW = (settingsCard.w - 64f) * 0.5f
+        val sCol2 = sCol1 + sBtnW + 16f
+        val sBtnH = 50f
+        settingsTitleY = settingsCard.y + settingsCard.h - 32f
+        settingsSectionHeaderY = settingsCard.y + settingsCard.h - 68f
+        setAudioStyleBtn = SimRect(sCol1, settingsCard.y + 296f, sBtnW, sBtnH)
+        setMusicBtn = SimRect(sCol1, settingsCard.y + 236f, sBtnW, sBtnH)
+        setSfxBtn = SimRect(sCol1, settingsCard.y + 176f, sBtnW, sBtnH)
+        setHapticsBtn = SimRect(sCol1, settingsCard.y + 116f, sBtnW, sBtnH)
+        setRulesetBtn = SimRect(sCol2, settingsCard.y + 296f, sBtnW, sBtnH)
+        setAutoPauseBtn = SimRect(sCol2, settingsCard.y + 236f, sBtnW, sBtnH)
+        setReducedMotionBtn = SimRect(sCol2, settingsCard.y + 176f, sBtnW, sBtnH)
+        setAboutBtn = SimRect(sCol2, settingsCard.y + 116f, sBtnW, sBtnH)
+        setResetBtn = SimRect(sCol1, settingsCard.y + 24f, 204f, 52f)
+        setCloseBtn = SimRect(settingsCard.x + settingsCard.w - 24f - 204f, settingsCard.y + 24f, 204f, 52f)
+
+        // About modal layout (560x420, App Name 0.72, Privacy/Rate buttons 0.53)
+        val aCardW = 560f.coerceAtMost(worldW - 40f)
+        val aCardH = 420f.coerceAtMost(usableH - 16f)
+        aboutCard = SimRect((worldW - aCardW) * 0.5f, usableBottom + (usableH - aCardH) * 0.5f, aCardW, aCardH)
+        val aTop = aboutCard.y + aboutCard.h
+        aboutLogoBottomY = aTop - 86f
+        aboutAppNameY = aTop - 114f
+        aboutVersionY = aTop - 146f
+        val trustW = 396f.coerceAtMost(aboutCard.w - 40f)
+        aboutTrustPill = SimRect(aboutCard.centerX - trustW * 0.5f, aTop - 204f, trustW, 36f)
+        aboutStudioY = aTop - 230f
+        val aActionW = (aboutCard.w - 68f) * 0.5f
+        aboutPrivacyBtn = SimRect(aboutCard.x + 28f, aboutCard.y + 92f, aActionW, 50f)
+        aboutRateBtn = SimRect(aboutPrivacyBtn.x + aActionW + 12f, aboutCard.y + 92f, aActionW, 50f)
+        aboutCloseBtn = SimRect(aboutCard.centerX - 110f, aboutCard.y + 24f, 220f, 52f)
+
+        // Reset confirm modal layout
+        val rCardW = 440f.coerceAtMost(worldW - 40f)
+        val rCardH = 240f.coerceAtMost(usableH - 20f)
+        resetCard = SimRect((worldW - rCardW) * 0.5f, usableBottom + (usableH - rCardH) * 0.5f, rCardW, rCardH)
+        resetCancelBtn = SimRect(resetCard.x + 28f, resetCard.y + 28f, 180f, 52f)
+        resetConfirmBtn = SimRect(resetCard.x + resetCard.w - 28f - 180f, resetCard.y + 28f, 180f, 52f)
+
+        // Formation editor modal layout (880x456, 2-column 50u-tall formation slots + drag grid)
+        val fCardW = 880f.coerceAtMost(worldW - 40f)
+        val fCardH = 456f.coerceAtMost(usableH - 12f)
+        formationCard = SimRect((worldW - fCardW) * 0.5f, usableBottom + (usableH - fCardH) * 0.5f, fCardW, fCardH)
+        formationTitleY = formationCard.y + formationCard.h - 28f
+        formationColHeaderY = formationCard.y + formationCard.h - 62f
+        val fSlotW = 196f
+        val fSlotH = 50f
+        val fSlotGapY = 10f
+        val fColGapX = 12f
+        val fCol1X = formationCard.x + 24f
+        val fCol2X = fCol1X + fSlotW + fColGapX
+        val fTopSlotY = formationCard.y + formationCard.h - 78f - fSlotH
+        for (i in 0 until 9) {
+            val isCustom = i >= 5
+            val colX = if (isCustom) fCol2X else fCol1X
+            val rowIdx = if (isCustom) i - 5 else i
+            formationSlotRects[i] = SimRect(colX, fTopSlotY - rowIdx * (fSlotH + fSlotGapY), fSlotW, fSlotH)
+        }
+        val fGridX = fCol2X + fSlotW + 20f
+        val fGridW = (formationCard.x + formationCard.w - 24f - fGridX).coerceAtLeast(240f)
+        val fGridBottom = formationCard.y + 114f
+        val fGridTop = fTopSlotY + fSlotH
+        formationGridRect = SimRect(fGridX, fGridBottom, fGridW, (fGridTop - fGridBottom).coerceAtLeast(200f))
+        formationHintY = formationCard.y + 92f
+        formationCloseBtn = SimRect(formationCard.x + formationCard.w - 24f - 200f, formationCard.y + 22f, 200f, 50f)
+
+        // Split squad modal layout
+        val spCardW = 480f.coerceAtMost(worldW - 40f)
+        val spCardH = 360f.coerceAtMost(usableH - 20f)
+        splitCard = SimRect((worldW - spCardW) * 0.5f, usableBottom + (usableH - spCardH) * 0.5f, spCardW, spCardH)
+        val spBtnW = 54f
+        val spBtnH = 48f
+        val spMinusX = splitCard.x + splitCard.w - 170f
+        val spPlusX = splitCard.x + splitCard.w - 78f
+        splitKnightsMinus = SimRect(spMinusX, splitCard.y + 236f, spBtnW, spBtnH)
+        splitKnightsPlus = SimRect(spPlusX, splitCard.y + 236f, spBtnW, spBtnH)
+        splitBarbMinus = SimRect(spMinusX, splitCard.y + 182f, spBtnW, spBtnH)
+        splitBarbPlus = SimRect(spPlusX, splitCard.y + 182f, spBtnW, spBtnH)
+        splitArchMinus = SimRect(spMinusX, splitCard.y + 128f, spBtnW, spBtnH)
+        splitArchPlus = SimRect(spPlusX, splitCard.y + 128f, spBtnW, spBtnH)
+        splitSpyMinus = SimRect(spMinusX, splitCard.y + 74f, spBtnW, spBtnH)
+        splitSpyPlus = SimRect(spPlusX, splitCard.y + 74f, spBtnW, spBtnH)
+        splitCancelBtn = SimRect(splitCard.x + 28f, splitCard.y + 16f, 180f, 48f)
+        splitConfirmBtn = SimRect(splitCard.x + splitCard.w - 28f - 200f, splitCard.y + 16f, 200f, 48f)
+
+        // Toast rect
+        val toastW = 400f.coerceAtMost(worldW - 40f)
+        toastRect = SimRect(worldW * 0.5f - toastW * 0.5f, topHudRect.y - 46f, toastW, 38f)
     }
 
     companion object {

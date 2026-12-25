@@ -5,6 +5,7 @@ import com.badlogic.gdx.graphics.g2d.GlyphLayout
 import com.badlogic.gdx.graphics.g2d.SpriteBatch
 import com.badlogic.gdx.graphics.glutils.ShapeRenderer
 import com.happypuppy.bannerandblade.sim.BannerEngine
+import com.happypuppy.bannerandblade.sim.BannerTypography
 import com.happypuppy.bannerandblade.sim.Side
 import com.happypuppy.bannerandblade.sim.TacticalCombatSystem
 import com.happypuppy.bannerandblade.sim.TacticalSoldier
@@ -170,7 +171,7 @@ class TacticalBattleRenderer(
             "${battle.terrain.label.uppercase()}$fortLabel   YOU $pAlive  vs  $eAlive FOE",
             worldW * 0.5f,
             engine.layout.playfieldRect.y + engine.layout.playfieldRect.h - 14f,
-            scale = 0.62f,
+            scale = BannerTypography.BATTLE_TOP_BANNER,
             color = GameUiPalette.TEXT_PRIMARY,
         )
         batch.end()

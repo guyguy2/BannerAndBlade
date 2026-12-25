@@ -5,6 +5,7 @@ import com.badlogic.gdx.graphics.g2d.GlyphLayout
 import com.badlogic.gdx.graphics.g2d.SpriteBatch
 import com.badlogic.gdx.graphics.glutils.ShapeRenderer
 import com.happypuppy.bannerandblade.sim.BannerEngine
+import com.happypuppy.bannerandblade.sim.BannerTypography
 import com.happypuppy.bannerandblade.sim.GridPos
 import com.happypuppy.bannerandblade.sim.Side
 import com.happypuppy.bannerandblade.sim.SquadAndVisibilitySystem
@@ -276,7 +277,7 @@ class StrategicMapRenderer(
                 sq.totalSoldiers.toString(),
                 sx,
                 sy + ts * 0.40f,
-                scale = 0.52f,
+                scale = BannerTypography.MAP_SQUAD_COUNT,
                 color = labelColor,
             )
         }
@@ -292,7 +293,7 @@ class StrategicMapRenderer(
                 etaTxt,
                 dx,
                 dy,
-                scale = 0.54f,
+                scale = BannerTypography.MAP_ETA_BADGE,
                 color = GameUiPalette.ACCENT_PRIMARY,
             )
         }

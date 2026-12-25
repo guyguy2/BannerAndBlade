@@ -18,6 +18,7 @@ class BannerSprites {
     private val textures = HashMap<String, Texture>(64)
 
     init {
+        font.setUseIntegerPositions(false)
         font.region.texture.setFilter(Texture.TextureFilter.Linear, Texture.TextureFilter.Linear)
 
         val backdropNames = listOf(

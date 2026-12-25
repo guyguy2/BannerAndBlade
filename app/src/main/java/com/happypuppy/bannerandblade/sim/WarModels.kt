@@ -693,9 +693,13 @@ class BannerLayout {
         private set
     var setCloseBtn: SimRect = SimRect()
         private set
+    var setModalCloseXBtn: SimRect = SimRect()
+        private set
 
     // About modal layout
     var aboutCard: SimRect = SimRect()
+        private set
+    var aboutModalCloseXBtn: SimRect = SimRect()
         private set
     var aboutLogoBottomY: Float = 0f
         private set
@@ -794,10 +798,10 @@ class BannerLayout {
 
         overviewBtn = SimRect(pad, hudBtnY, 108f, hudBtnH)
         settingsBtn = SimRect(worldW - pad - 52f, hudBtnY, 52f, hudBtnH)
-        pauseBtn = SimRect(settingsBtn.x - 8f - 82f, hudBtnY, 82f, hudBtnH)
+        pauseBtn = SimRect(settingsBtn.x - 8f - 52f, hudBtnY, 52f, hudBtnH)
 
         val speedW = 48f
-        val speedGap = 6f
+        val speedGap = 8f
         var sx = pauseBtn.x - 10f - (speedW * 4 + speedGap * 3)
         for (i in 0 until 4) {
             speedButtons[i] = SimRect(sx, hudBtnY, speedW, hudBtnH)
@@ -930,16 +934,17 @@ class BannerLayout {
         customBackBtn = SimRect(cbCol1X, customCard.y + 18f, 160f, 52f)
         customLaunchBtn = SimRect(customCard.x + customCard.w - 24f - 230f, customCard.y + 18f, 230f, 52f)
 
-        // Settings modal layout (700x430, 50u rows for 0.53-0.55 typography)
+        // Settings modal layout (700x444, 50u rows for 0.53-0.55 typography + top-right X close)
         val sCardW = 700f.coerceAtMost(worldW - 40f)
-        val sCardH = 430f.coerceAtMost(usableH - 16f)
+        val sCardH = 444f.coerceAtMost(usableH - 16f)
         settingsCard = SimRect((worldW - sCardW) * 0.5f, usableBottom + (usableH - sCardH) * 0.5f, sCardW, sCardH)
         val sCol1 = settingsCard.x + 24f
         val sBtnW = (settingsCard.w - 64f) * 0.5f
         val sCol2 = sCol1 + sBtnW + 16f
         val sBtnH = 50f
-        settingsTitleY = settingsCard.y + settingsCard.h - 32f
-        settingsSectionHeaderY = settingsCard.y + settingsCard.h - 68f
+        setModalCloseXBtn = SimRect(settingsCard.x + settingsCard.w - 10f - 48f, settingsCard.y + settingsCard.h - 10f - 48f, 48f, 48f)
+        settingsTitleY = setModalCloseXBtn.centerY
+        settingsSectionHeaderY = settingsCard.y + settingsCard.h - 76f
         setAudioStyleBtn = SimRect(sCol1, settingsCard.y + 296f, sBtnW, sBtnH)
         setMusicBtn = SimRect(sCol1, settingsCard.y + 236f, sBtnW, sBtnH)
         setSfxBtn = SimRect(sCol1, settingsCard.y + 176f, sBtnW, sBtnH)
@@ -951,10 +956,11 @@ class BannerLayout {
         setResetBtn = SimRect(sCol1, settingsCard.y + 24f, 204f, 52f)
         setCloseBtn = SimRect(settingsCard.x + settingsCard.w - 24f - 204f, settingsCard.y + 24f, 204f, 52f)
 
-        // About modal layout (560x420, App Name 0.72, Privacy/Rate buttons 0.53)
+        // About modal layout (560x420, App Name 0.72, Privacy/Rate buttons 0.53 + top-right X close)
         val aCardW = 560f.coerceAtMost(worldW - 40f)
         val aCardH = 420f.coerceAtMost(usableH - 16f)
         aboutCard = SimRect((worldW - aCardW) * 0.5f, usableBottom + (usableH - aCardH) * 0.5f, aCardW, aCardH)
+        aboutModalCloseXBtn = SimRect(aboutCard.x + aboutCard.w - 10f - 48f, aboutCard.y + aboutCard.h - 10f - 48f, 48f, 48f)
         val aTop = aboutCard.y + aboutCard.h
         aboutLogoBottomY = aTop - 86f
         aboutAppNameY = aTop - 114f

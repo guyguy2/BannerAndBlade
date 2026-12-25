@@ -205,9 +205,11 @@ class BannerTypographyAndLayoutTest {
                 "setAboutBtn" to l.setAboutBtn,
                 "setResetBtn" to l.setResetBtn,
                 "setCloseBtn" to l.setCloseBtn,
+                "setModalCloseXBtn" to l.setModalCloseXBtn,
                 "aboutPrivacyBtn" to l.aboutPrivacyBtn,
                 "aboutRateBtn" to l.aboutRateBtn,
                 "aboutCloseBtn" to l.aboutCloseBtn,
+                "aboutModalCloseXBtn" to l.aboutModalCloseXBtn,
                 "resetCancelBtn" to l.resetCancelBtn,
                 "resetConfirmBtn" to l.resetConfirmBtn,
                 "formationGridRect" to l.formationGridRect,
@@ -242,24 +244,30 @@ class BannerTypographyAndLayoutTest {
 
             val rowLabels = listOf(
                 Triple(l.setAudioStyleBtn, AudioStyle.entries.map { "STYLE: ${it.displayName}" }, BannerTypography.SETTINGS_ROW_LONG),
-                Triple(l.setMusicBtn, listOf("MUSIC: ON", "MUSIC: OFF"), BannerTypography.SETTINGS_ROW_TOGGLE),
-                Triple(l.setSfxBtn, listOf("SFX: ON", "SFX: OFF"), BannerTypography.SETTINGS_ROW_TOGGLE),
-                Triple(l.setHapticsBtn, listOf("HAPTICS: ON", "HAPTICS: OFF"), BannerTypography.SETTINGS_ROW_TOGGLE),
+                Triple(l.setMusicBtn, listOf("MUSIC"), BannerTypography.SETTINGS_ROW_TOGGLE),
+                Triple(l.setSfxBtn, listOf("SFX"), BannerTypography.SETTINGS_ROW_TOGGLE),
+                Triple(l.setHapticsBtn, listOf("HAPTICS"), BannerTypography.SETTINGS_ROW_TOGGLE),
                 Triple(l.setRulesetBtn, Ruleset.entries.map { "RULES: ${it.displayName}" }, BannerTypography.SETTINGS_ROW_LONG),
-                Triple(l.setAutoPauseBtn, listOf("AUTO-PAUSE: ON", "AUTO-PAUSE: OFF"), BannerTypography.SETTINGS_ROW_LONG),
-                Triple(l.setReducedMotionBtn, listOf("REDUCED MOTION: ON", "REDUCED MOTION: OFF"), BannerTypography.SETTINGS_ROW_LONG),
+                Triple(l.setAutoPauseBtn, listOf("AUTO-PAUSE"), BannerTypography.SETTINGS_ROW_LONG),
+                Triple(l.setReducedMotionBtn, listOf("REDUCED MOTION"), BannerTypography.SETTINGS_ROW_LONG),
                 Triple(l.setAboutBtn, listOf("ABOUT ART OF WAR"), BannerTypography.SETTINGS_ROW_LONG),
                 Triple(l.setResetBtn, listOf("RESET SAVE"), BannerTypography.SETTINGS_RESET_BTN),
                 Triple(l.setCloseBtn, listOf("DONE"), BannerTypography.SETTINGS_DONE_BTN),
             )
+            val toggleRowBtns = setOf(l.setMusicBtn, l.setSfxBtn, l.setHapticsBtn, l.setAutoPauseBtn, l.setReducedMotionBtn)
             val elements = mutableListOf<Pair<String, SimRect>>()
             for ((btn, labels, scale) in rowLabels) {
                 assertTrue("${cfg.tag}: button $btn inside settings card $card", inside(btn, card, 12f, 12f))
                 for (text in labels) {
-                    val box = centeredInkBox(text, btn.centerX, btn.centerY, scale)
+                    val box = when {
+                        btn in toggleRowBtns -> leftInkBox(text, btn.x + 48f, btn.centerY, scale)
+                        btn == l.setAboutBtn -> leftInkBox(text, btn.x + 48f, btn.centerY, scale)
+                        else -> centeredInkBox(text, btn.centerX, btn.centerY, scale)
+                    }
+                    val padRight = if (btn in toggleRowBtns) 68f else 8f
                     assertTrue(
-                        "${cfg.tag}: Settings '$text' ($box) must fit inside $btn with >= 8u horizontal padding",
-                        inside(box, btn, padX = 8f, padY = 4f),
+                        "${cfg.tag}: Settings '$text' ($box) must fit inside $btn with icon/switch clearance",
+                        box.x >= btn.x + 8f && box.x + box.w <= btn.x + btn.w - padRight,
                     )
                 }
                 elements += labels.first() to btn
@@ -271,8 +279,10 @@ class BannerTypographyAndLayoutTest {
             assertTrue("${cfg.tag}: Settings title inside card", inside(titleBox, card, 12f, 8f))
             assertTrue("${cfg.tag}: Audio header inside card", inside(audioHdr, card, 12f, 8f))
             assertTrue("${cfg.tag}: Gameplay header inside card", inside(gameHdr, card, 12f, 8f))
+            assertTrue("${cfg.tag}: Settings close X inside card", inside(l.setModalCloseXBtn, card, 6f, 6f))
 
             elements += "title" to titleBox
+            elements += "closeX" to l.setModalCloseXBtn
             elements += "audioHdr" to audioHdr
             elements += "gameHdr" to gameHdr
             assertNoOverlaps("${cfg.tag}-Settings", elements)
@@ -305,6 +315,7 @@ class BannerTypographyAndLayoutTest {
             assertNoOverlaps(
                 "${cfg.tag}-About",
                 listOf(
+                    "closeX" to l.aboutModalCloseXBtn,
                     "logo" to logoBox,
                     "name" to nameBox,
                     "version" to verBox,
@@ -454,6 +465,14 @@ class BannerTypographyAndLayoutTest {
             )
             l.speedButtons.forEachIndexed { idx, rect -> topElements += "speed$idx" to rect }
             assertNoOverlaps("${cfg.tag}-StrategicTopHud", topElements)
+            for (i in 0 until 3) {
+                val gap = l.speedButtons[i + 1].x - (l.speedButtons[i].x + l.speedButtons[i].w)
+                assertTrue("${cfg.tag}: speed button gap $gap < 8f", gap >= 8f)
+            }
+            assertTrue(
+                "${cfg.tag}: pause/settings gap < 8f",
+                l.settingsBtn.x - (l.pauseBtn.x + l.pauseBtn.w) >= 8f,
+            )
 
             val stripElements = mutableListOf<Pair<String, SimRect>>("encounterCard" to l.encounterCard)
             for (i in l.rosterChips.indices) {

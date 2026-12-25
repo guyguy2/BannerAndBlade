@@ -514,7 +514,7 @@ class BannerInputController(
             lay.setReducedMotionBtn.contains(wx, wy) -> { s.reducedMotion = !s.reducedMotion; onSaveRequested(); emit(SimEvent.UiClick) }
             lay.setAboutBtn.contains(wx, wy) -> { engine.activeModal = ActiveModal.ABOUT; emit(SimEvent.UiClick) }
             lay.setResetBtn.contains(wx, wy) -> { engine.activeModal = ActiveModal.RESET_CONFIRM; emit(SimEvent.UiClick) }
-            lay.setCloseBtn.contains(wx, wy) -> { engine.activeModal = ActiveModal.NONE; onSaveRequested(); emit(SimEvent.UiClick) }
+            lay.setCloseBtn.contains(wx, wy) || lay.setModalCloseXBtn.contains(wx, wy) -> { engine.activeModal = ActiveModal.NONE; onSaveRequested(); emit(SimEvent.UiClick) }
         }
     }
 
@@ -523,7 +523,7 @@ class BannerInputController(
         when {
             lay.aboutPrivacyBtn.contains(wx, wy) -> { onOpenPrivacy(); emit(SimEvent.UiClick) }
             lay.aboutRateBtn.contains(wx, wy) -> { onRateApp(); emit(SimEvent.UiClick) }
-            lay.aboutCloseBtn.contains(wx, wy) -> { engine.activeModal = ActiveModal.NONE; emit(SimEvent.UiClick) }
+            lay.aboutCloseBtn.contains(wx, wy) || lay.aboutModalCloseXBtn.contains(wx, wy) -> { engine.activeModal = ActiveModal.NONE; emit(SimEvent.UiClick) }
         }
     }
 

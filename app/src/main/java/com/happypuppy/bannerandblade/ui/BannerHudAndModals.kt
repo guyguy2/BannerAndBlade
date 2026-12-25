@@ -173,6 +173,21 @@ class BannerHudAndModals(
         GameUiPrimitives.drawButtonFilled(shapes, lay.titleCustomBtn, GameUiPalette.SURFACE_ELEVATED)
         GameUiPrimitives.drawButtonFilled(shapes, lay.titleSettingsBtn, GameUiPalette.SURFACE_ELEVATED)
         GameUiPrimitives.drawButtonFilled(shapes, lay.titleAboutBtn, GameUiPalette.BORDER_SUBTLE)
+        val titleSetGap = 8f
+        val titleSetIconR = 9f
+        val titleSetTextW = measureTextWidth("SETTINGS", BannerTypography.TITLE_SECONDARY_BTN)
+        val titleSetTotalW = titleSetIconR * 2f + titleSetGap + titleSetTextW
+        val titleSetIconCx = lay.titleSettingsBtn.centerX - titleSetTotalW * 0.5f + titleSetIconR
+        val titleSetTextCx = titleSetIconCx + titleSetIconR + titleSetGap + titleSetTextW * 0.5f
+        UiIcons.drawSettingsGearIcon(shapes, titleSetIconCx, lay.titleSettingsBtn.centerY, GameUiPalette.ACCENT_PRIMARY, GameUiPalette.SURFACE_ELEVATED, 0.72f)
+
+        val titleAboutGap = 8f
+        val titleAboutIconR = 8.5f
+        val titleAboutTextW = measureTextWidth("ABOUT & CREDITS", BannerTypography.TITLE_ABOUT_BTN)
+        val titleAboutTotalW = titleAboutIconR * 2f + titleAboutGap + titleAboutTextW
+        val titleAboutIconCx = lay.titleAboutBtn.centerX - titleAboutTotalW * 0.5f + titleAboutIconR
+        val titleAboutTextCx = titleAboutIconCx + titleAboutIconR + titleAboutGap + titleAboutTextW * 0.5f
+        UiIcons.drawInfoIcon(shapes, titleAboutIconCx, lay.titleAboutBtn.centerY, GameUiPalette.TEXT_PRIMARY, GameUiPalette.BORDER_SUBTLE, 0.68f)
         shapes.end()
 
         batch.begin()
@@ -192,8 +207,8 @@ class BannerHudAndModals(
 
         GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "CAMPAIGN (10 THEATERS)", lay.titleCampaignBtn.centerX, lay.titleCampaignBtn.centerY, BannerTypography.TITLE_PRIMARY_BTN, GameUiPalette.BG_CANVAS)
         GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "CUSTOM BATTLE", lay.titleCustomBtn.centerX, lay.titleCustomBtn.centerY, BannerTypography.TITLE_SECONDARY_BTN, GameUiPalette.TEXT_PRIMARY)
-        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "SETTINGS", lay.titleSettingsBtn.centerX, lay.titleSettingsBtn.centerY, BannerTypography.TITLE_SECONDARY_BTN, GameUiPalette.TEXT_PRIMARY)
-        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "ABOUT & CREDITS", lay.titleAboutBtn.centerX, lay.titleAboutBtn.centerY, BannerTypography.TITLE_ABOUT_BTN, GameUiPalette.TEXT_PRIMARY)
+        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "SETTINGS", titleSetTextCx, lay.titleSettingsBtn.centerY, BannerTypography.TITLE_SECONDARY_BTN, GameUiPalette.TEXT_PRIMARY)
+        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "ABOUT & CREDITS", titleAboutTextCx, lay.titleAboutBtn.centerY, BannerTypography.TITLE_ABOUT_BTN, GameUiPalette.TEXT_PRIMARY)
         batch.end()
     }
 
@@ -223,7 +238,37 @@ class BannerHudAndModals(
         }
 
         GameUiPrimitives.drawButtonFilled(shapes, lay.campaignBackBtn, GameUiPalette.SURFACE_ELEVATED)
+        val campBackGap = 8f
+        val campBackIconR = 8f
+        val campBackTextW = measureTextWidth("BACK", BannerTypography.CAMPAIGN_BACK_BTN)
+        val campBackTotalW = campBackIconR * 2f + campBackGap + campBackTextW
+        val campBackIconCx = lay.campaignBackBtn.centerX - campBackTotalW * 0.5f + campBackIconR
+        val campBackTextCx = campBackIconCx + campBackIconR + campBackGap + campBackTextW * 0.5f
+        UiIcons.drawBackArrowIcon(shapes, campBackIconCx, lay.campaignBackBtn.centerY, GameUiPalette.TEXT_PRIMARY, 0.72f)
         GameUiPrimitives.drawButtonFilled(shapes, lay.campaignLaunchBtn, GameUiPalette.ACCENT_PRIMARY)
+
+        // Draw crisp vector stars on unlocked campaign cards
+        for (i in 0 until 10) {
+            val rect = lay.campaignCardRects[i]
+            val camp = CampaignCatalog.campaigns[i]
+            if (camp.id <= engine.saveData.unlockedCampaignId) {
+                val stars = engine.saveData.campaignStars[camp.id] ?: 0
+                val topMetaY = rect.y + rect.h - 15f
+                val starStep = 14f
+                val rightEdge = rect.x + rect.w - 13f
+                for (s in 0 until 3) {
+                    val sx = rightEdge - (2 - s) * starStep
+                    val earned = s < stars
+                    UiIcons.drawStarIcon(
+                        shapes,
+                        sx,
+                        topMetaY,
+                        if (earned) GameUiPalette.ACCENT_WARN else GameUiPalette.BORDER_SUBTLE,
+                        0.48f,
+                    )
+                }
+            }
+        }
         shapes.end()
 
         batch.begin()
@@ -233,7 +278,6 @@ class BannerHudAndModals(
             val rect = lay.campaignCardRects[i]
             val camp = CampaignCatalog.campaigns[i]
             val unlocked = camp.id <= engine.saveData.unlockedCampaignId
-            val stars = engine.saveData.campaignStars[camp.id] ?: 0
             val pTex = sprites.portraitFor(camp.commander)
             val portraitSize = 46f
             batch.color = if (unlocked) Color.WHITE else tmpColor.set(0.45f, 0.45f, 0.52f, 0.7f)
@@ -242,17 +286,18 @@ class BannerHudAndModals(
 
             val topMetaY = rect.y + rect.h - 15f
             GameUiPrimitives.drawLeftText(batch, sprites.font, layout, "#${camp.id}", rect.x + 8f, topMetaY, BannerTypography.CAMPAIGN_CARD_ID, GameUiPalette.ACCENT_WARN)
-            val starStr = if (unlocked) "*".repeat(stars) + "-".repeat(3 - stars) else "LOCKED"
-            GameUiPrimitives.drawRightText(
-                batch,
-                sprites.font,
-                layout,
-                starStr,
-                rect.x + rect.w - 8f,
-                topMetaY,
-                BannerTypography.CAMPAIGN_CARD_STARS,
-                if (stars > 0) GameUiPalette.ACCENT_WARN else GameUiPalette.TEXT_SECONDARY,
-            )
+            if (!unlocked) {
+                GameUiPrimitives.drawRightText(
+                    batch,
+                    sprites.font,
+                    layout,
+                    "LOCKED",
+                    rect.x + rect.w - 8f,
+                    topMetaY,
+                    BannerTypography.CAMPAIGN_CARD_STARS,
+                    GameUiPalette.TEXT_SECONDARY,
+                )
+            }
             GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, camp.title.take(20), rect.centerX, rect.y + 44f, BannerTypography.CAMPAIGN_CARD_TITLE, GameUiPalette.TEXT_PRIMARY)
             GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, camp.commander.displayName, rect.centerX, rect.y + 18f, BannerTypography.CAMPAIGN_CARD_COMMANDER, GameUiPalette.TEXT_SECONDARY)
         }
@@ -268,7 +313,7 @@ class BannerHudAndModals(
             BannerTypography.CAMPAIGN_LESSON,
             GameUiPalette.TEXT_PRIMARY,
         )
-        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "BACK", lay.campaignBackBtn.centerX, lay.campaignBackBtn.centerY, BannerTypography.CAMPAIGN_BACK_BTN, GameUiPalette.TEXT_PRIMARY)
+        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "BACK", campBackTextCx, lay.campaignBackBtn.centerY, BannerTypography.CAMPAIGN_BACK_BTN, GameUiPalette.TEXT_PRIMARY)
         GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "MARCH TO WAR", lay.campaignLaunchBtn.centerX, lay.campaignLaunchBtn.centerY, BannerTypography.CAMPAIGN_LAUNCH_BTN, GameUiPalette.BG_CANVAS)
         batch.end()
     }
@@ -283,6 +328,8 @@ class BannerHudAndModals(
         shapes.begin(ShapeRenderer.ShapeType.Filled)
         GameUiPrimitives.drawButtonFilled(shapes, lay.customSeedPrevBtn, GameUiPalette.SURFACE_ELEVATED)
         GameUiPrimitives.drawButtonFilled(shapes, lay.customSeedNextBtn, GameUiPalette.SURFACE_ELEVATED)
+        UiIcons.drawBackArrowIcon(shapes, lay.customSeedPrevBtn.centerX, lay.customSeedPrevBtn.centerY, GameUiPalette.TEXT_PRIMARY, 0.78f)
+        UiIcons.drawForwardArrowIcon(shapes, lay.customSeedNextBtn.centerX, lay.customSeedNextBtn.centerY, GameUiPalette.TEXT_PRIMARY, 0.78f)
         GameUiPrimitives.drawButtonFilled(shapes, lay.customBiomeBtn, GameUiPalette.SURFACE_ELEVATED)
         GameUiPrimitives.drawButtonFilled(shapes, lay.customCommanderBtn, GameUiPalette.SURFACE_ELEVATED)
         GameUiPrimitives.drawButtonFilled(shapes, lay.customSupplyBtn, GameUiPalette.SURFACE_ELEVATED)
@@ -291,14 +338,19 @@ class BannerHudAndModals(
         GameUiPrimitives.drawButtonFilled(shapes, lay.customMountainBtn, GameUiPalette.SURFACE_ELEVATED)
         GameUiPrimitives.drawButtonFilled(shapes, lay.customFogBtn, GameUiPalette.SURFACE_ELEVATED)
         GameUiPrimitives.drawButtonFilled(shapes, lay.customBackBtn, GameUiPalette.SURFACE_ELEVATED)
+        val custBackGap = 8f
+        val custBackIconR = 8f
+        val custBackTextW = measureTextWidth("BACK", BannerTypography.CUSTOM_BACK_BTN)
+        val custBackTotalW = custBackIconR * 2f + custBackGap + custBackTextW
+        val custBackIconCx = lay.customBackBtn.centerX - custBackTotalW * 0.5f + custBackIconR
+        val custBackTextCx = custBackIconCx + custBackIconR + custBackGap + custBackTextW * 0.5f
+        UiIcons.drawBackArrowIcon(shapes, custBackIconCx, lay.customBackBtn.centerY, GameUiPalette.TEXT_PRIMARY, 0.72f)
         GameUiPrimitives.drawButtonFilled(shapes, lay.customLaunchBtn, GameUiPalette.ACCENT_PRIMARY)
         shapes.end()
 
         val seedCenterX = (lay.customSeedPrevBtn.x + lay.customSeedPrevBtn.w + lay.customSeedNextBtn.x) * 0.5f
         batch.begin()
         GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "CUSTOM BATTLE GENERATOR", card.centerX, card.y + card.h - 34f, BannerTypography.CUSTOM_HEADER, GameUiPalette.ACCENT_WARN)
-        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "<", lay.customSeedPrevBtn.centerX, lay.customSeedPrevBtn.centerY, BannerTypography.CUSTOM_ARROW)
-        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, ">", lay.customSeedNextBtn.centerX, lay.customSeedNextBtn.centerY, BannerTypography.CUSTOM_ARROW)
         GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "SEED: ${cfg.seed}", seedCenterX, lay.customSeedPrevBtn.centerY, BannerTypography.CUSTOM_SEED, GameUiPalette.ACCENT_PRIMARY)
 
         GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "BIOME: ${cfg.biome.label}", lay.customBiomeBtn.centerX, lay.customBiomeBtn.centerY, BannerTypography.CUSTOM_OPTION)
@@ -310,7 +362,7 @@ class BannerHudAndModals(
         GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "MOUNTAIN DANGER: ${cfg.mountainDanger.label}", lay.customMountainBtn.centerX, lay.customMountainBtn.centerY, BannerTypography.CUSTOM_OPTION_LONG)
         GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "FOG OF WAR: ${if (cfg.fogOfWar) "ON" else "OFF"}", lay.customFogBtn.centerX, lay.customFogBtn.centerY, BannerTypography.CUSTOM_OPTION)
 
-        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "BACK", lay.customBackBtn.centerX, lay.customBackBtn.centerY, BannerTypography.CUSTOM_BACK_BTN)
+        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "BACK", custBackTextCx, lay.customBackBtn.centerY, BannerTypography.CUSTOM_BACK_BTN)
         GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "START SKIRMISH", lay.customLaunchBtn.centerX, lay.customLaunchBtn.centerY, BannerTypography.CUSTOM_LAUNCH_BTN, GameUiPalette.BG_CANVAS)
         batch.end()
     }
@@ -333,6 +385,8 @@ class BannerHudAndModals(
         )
         GameUiPrimitives.drawButtonFilled(shapes, lay.pauseBtn, GameUiPalette.SURFACE_ELEVATED)
         GameUiPrimitives.drawButtonFilled(shapes, lay.settingsBtn, GameUiPalette.SURFACE_ELEVATED)
+        UiIcons.drawPauseIcon(shapes, lay.pauseBtn.centerX, lay.pauseBtn.centerY, GameUiPalette.TEXT_PRIMARY, 0.96f)
+        UiIcons.drawSettingsGearIcon(shapes, lay.settingsBtn.centerX, lay.settingsBtn.centerY, GameUiPalette.TEXT_PRIMARY, GameUiPalette.SURFACE_ELEVATED, 0.88f)
 
         val speeds = floatArrayOf(0f, 0.5f, 1.0f, 2.0f)
         for (i in 0 until 4) {
@@ -405,8 +459,6 @@ class BannerHudAndModals(
                 BannerTypography.HUD_SPEED_BTN, if (active) GameUiPalette.BG_CANVAS else GameUiPalette.TEXT_PRIMARY,
             )
         }
-        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "PAUSE", lay.pauseBtn.centerX, lay.pauseBtn.centerY, BannerTypography.HUD_PAUSE_BTN)
-        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "SET", lay.settingsBtn.centerX, lay.settingsBtn.centerY, BannerTypography.HUD_SETTINGS_BTN)
 
         for (i in 0 until chipCount) {
             val sq = playerSquads[i]
@@ -474,6 +526,8 @@ class BannerHudAndModals(
 
         GameUiPrimitives.drawButtonFilled(shapes, lay.pauseBtn, GameUiPalette.SURFACE_ELEVATED)
         GameUiPrimitives.drawButtonFilled(shapes, lay.settingsBtn, GameUiPalette.SURFACE_ELEVATED)
+        UiIcons.drawPauseIcon(shapes, lay.pauseBtn.centerX, lay.pauseBtn.centerY, GameUiPalette.TEXT_PRIMARY, 0.96f)
+        UiIcons.drawSettingsGearIcon(shapes, lay.settingsBtn.centerX, lay.settingsBtn.centerY, GameUiPalette.TEXT_PRIMARY, GameUiPalette.SURFACE_ELEVATED, 0.88f)
 
         val orders = battle?.playerOrders
         val kAdv = orders?.knightsStance == ClassStance.ADVANCE
@@ -501,9 +555,6 @@ class BannerHudAndModals(
             GameUiPrimitives.drawLeftText(batch, sprites.font, layout, battle.playerFormation.label, top.x + 18f, top.centerY, BannerTypography.TACTICAL_FORMATION_LABEL, GameUiPalette.ACCENT_PRIMARY)
         }
 
-        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "PAUSE", lay.pauseBtn.centerX, lay.pauseBtn.centerY, BannerTypography.HUD_PAUSE_BTN)
-        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "SET", lay.settingsBtn.centerX, lay.settingsBtn.centerY, BannerTypography.HUD_SETTINGS_BTN)
-
         GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "KNT ADV", lay.knightAdvanceBtn.centerX, lay.knightAdvanceBtn.centerY, BannerTypography.TACTICAL_STANCE_BTN, if (kAdv) GameUiPalette.BG_CANVAS else GameUiPalette.TEXT_PRIMARY)
         GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "KNT HLD", lay.knightHoldBtn.centerX, lay.knightHoldBtn.centerY, BannerTypography.TACTICAL_STANCE_BTN, if (!kAdv) GameUiPalette.BG_CANVAS else GameUiPalette.TEXT_PRIMARY)
         GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "BRB ADV", lay.barbAdvanceBtn.centerX, lay.barbAdvanceBtn.centerY, BannerTypography.TACTICAL_STANCE_BTN, if (bAdv) GameUiPalette.BG_CANVAS else GameUiPalette.TEXT_PRIMARY)
@@ -525,15 +576,31 @@ class BannerHudAndModals(
         GameUiPrimitives.drawButtonFilled(shapes, lay.pauseSecondaryBtn, GameUiPalette.SURFACE_ELEVATED)
         GameUiPrimitives.drawButtonFilled(shapes, lay.pauseTertiaryBtn, GameUiPalette.SURFACE_ELEVATED)
         GameUiPrimitives.drawButtonFilled(shapes, lay.pauseQuaternaryBtn, GameUiPalette.SURFACE_ELEVATED)
+        val pGap = 10f
+        val pIconR = 9f
+        val restartW = measureTextWidth("RESTART THEATER", BannerTypography.MODAL_SECONDARY_BTN)
+        val restartIconCx = lay.pauseSecondaryBtn.centerX - (pIconR * 2f + pGap + restartW) * 0.5f + pIconR
+        val restartTextCx = restartIconCx + pIconR + pGap + restartW * 0.5f
+        UiIcons.drawRestartIcon(shapes, restartIconCx, lay.pauseSecondaryBtn.centerY, GameUiPalette.ACCENT_WARN, 0.78f)
+
+        val setW = measureTextWidth("SETTINGS", BannerTypography.MODAL_SECONDARY_BTN)
+        val setIconCx = lay.pauseTertiaryBtn.centerX - (pIconR * 2f + pGap + setW) * 0.5f + pIconR
+        val setTextCx = setIconCx + pIconR + pGap + setW * 0.5f
+        UiIcons.drawSettingsGearIcon(shapes, setIconCx, lay.pauseTertiaryBtn.centerY, GameUiPalette.ACCENT_PRIMARY, GameUiPalette.SURFACE_ELEVATED, 0.74f)
+
+        val menuW = measureTextWidth("MAIN MENU", BannerTypography.MODAL_SECONDARY_BTN)
+        val menuIconCx = lay.pauseQuaternaryBtn.centerX - (pIconR * 2f + pGap + menuW) * 0.5f + pIconR
+        val menuTextCx = menuIconCx + pIconR + pGap + menuW * 0.5f
+        UiIcons.drawHomeIcon(shapes, menuIconCx, lay.pauseQuaternaryBtn.centerY, GameUiPalette.TEXT_PRIMARY, GameUiPalette.SURFACE_ELEVATED, 0.74f)
         shapes.end()
 
         batch.begin()
         GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "COMMAND PAUSED", card.centerX, card.y + card.h - 46f, BannerTypography.MODAL_TITLE, GameUiPalette.ACCENT_WARN)
         GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, engine.currentCampaign.title, card.centerX, card.y + card.h - 86f, BannerTypography.MODAL_SUBTITLE, GameUiPalette.TEXT_SECONDARY)
         GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "RESUME CAMPAIGN", lay.pausePrimaryBtn.centerX, lay.pausePrimaryBtn.centerY, BannerTypography.MODAL_PRIMARY_BTN, GameUiPalette.BG_CANVAS)
-        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "RESTART THEATER", lay.pauseSecondaryBtn.centerX, lay.pauseSecondaryBtn.centerY, BannerTypography.MODAL_SECONDARY_BTN)
-        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "SETTINGS", lay.pauseTertiaryBtn.centerX, lay.pauseTertiaryBtn.centerY, BannerTypography.MODAL_SECONDARY_BTN)
-        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "MAIN MENU", lay.pauseQuaternaryBtn.centerX, lay.pauseQuaternaryBtn.centerY, BannerTypography.MODAL_SECONDARY_BTN)
+        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "RESTART THEATER", restartTextCx, lay.pauseSecondaryBtn.centerY, BannerTypography.MODAL_SECONDARY_BTN)
+        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "SETTINGS", setTextCx, lay.pauseTertiaryBtn.centerY, BannerTypography.MODAL_SECONDARY_BTN)
+        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "MAIN MENU", menuTextCx, lay.pauseQuaternaryBtn.centerY, BannerTypography.MODAL_SECONDARY_BTN)
         batch.end()
     }
 
@@ -547,6 +614,20 @@ class BannerHudAndModals(
         shapes.begin(ShapeRenderer.ShapeType.Filled)
         GameUiPrimitives.drawButtonFilled(shapes, lay.endPrimaryBtn, accent)
         GameUiPrimitives.drawButtonFilled(shapes, lay.endSecondaryBtn, GameUiPalette.SURFACE_ELEVATED)
+        if (win) {
+            val starY = card.y + card.h - 210f
+            val starStep = 28f
+            val startX = card.centerX - starStep
+            for (s in 0 until 3) {
+                UiIcons.drawStarIcon(
+                    shapes,
+                    startX + s * starStep,
+                    starY,
+                    if (s < engine.lastEarnedStars) GameUiPalette.ACCENT_WARN else GameUiPalette.BORDER_SUBTLE,
+                    0.86f,
+                )
+            }
+        }
         shapes.end()
 
         batch.begin()
@@ -562,8 +643,8 @@ class BannerHudAndModals(
         if (win) {
             GameUiPrimitives.drawCenteredText(
                 batch, sprites.font, layout,
-                "RATING: ${"*".repeat(engine.lastEarnedStars)} (${engine.lastEarnedStars}/3 STARS)",
-                card.centerX, card.y + card.h - 210f, BannerTypography.END_RATING, GameUiPalette.ACCENT_WARN,
+                "${engine.lastEarnedStars}/3 STARS",
+                card.centerX, card.y + card.h - 234f, BannerTypography.END_RATING, GameUiPalette.ACCENT_WARN,
             )
         }
         val primaryLabel = if (win && engine.currentCampaign.id < 10) "NEXT CAMPAIGN" else "PLAY AGAIN"
@@ -580,6 +661,9 @@ class BannerHudAndModals(
         val s = engine.settings
 
         shapes.begin(ShapeRenderer.ShapeType.Filled)
+        GameUiPrimitives.drawButtonFilled(shapes, lay.setModalCloseXBtn, GameUiPalette.SURFACE_ELEVATED)
+        UiIcons.drawCloseIcon(shapes, lay.setModalCloseXBtn.centerX, lay.setModalCloseXBtn.centerY, GameUiPalette.TEXT_PRIMARY, 0.85f)
+
         GameUiPrimitives.drawButtonFilled(shapes, lay.setAudioStyleBtn, GameUiPalette.SURFACE_ELEVATED)
         GameUiPrimitives.drawButtonFilled(shapes, lay.setMusicBtn, GameUiPalette.SURFACE_ELEVATED)
         GameUiPrimitives.drawButtonFilled(shapes, lay.setSfxBtn, GameUiPalette.SURFACE_ELEVATED)
@@ -590,6 +674,29 @@ class BannerHudAndModals(
         GameUiPrimitives.drawButtonFilled(shapes, lay.setAboutBtn, GameUiPalette.SURFACE_ELEVATED)
         GameUiPrimitives.drawButtonFilled(shapes, lay.setResetBtn, GameUiPalette.ACCENT_DANGER)
         GameUiPrimitives.drawButtonFilled(shapes, lay.setCloseBtn, GameUiPalette.ACCENT_PRIMARY)
+
+        // Leading icons + pill toggle switches on boolean rows
+        val musicColor = if (s.musicEnabled) GameUiPalette.ACCENT_PRIMARY else GameUiPalette.TEXT_SECONDARY
+        UiIcons.drawMusicIcon(shapes, lay.setMusicBtn.x + 24f, lay.setMusicBtn.centerY, musicColor, !s.musicEnabled, 0.85f)
+        UiIcons.drawToggleSwitch(shapes, lay.setMusicBtn.x + lay.setMusicBtn.w - 14f, lay.setMusicBtn.centerY, s.musicEnabled)
+
+        val sfxColor = if (s.sfxEnabled) GameUiPalette.ACCENT_PRIMARY else GameUiPalette.TEXT_SECONDARY
+        UiIcons.drawSpeakerIcon(shapes, lay.setSfxBtn.x + 24f, lay.setSfxBtn.centerY, sfxColor, !s.sfxEnabled, 0.85f)
+        UiIcons.drawToggleSwitch(shapes, lay.setSfxBtn.x + lay.setSfxBtn.w - 14f, lay.setSfxBtn.centerY, s.sfxEnabled)
+
+        val hapColor = if (s.hapticsEnabled) GameUiPalette.ACCENT_PRIMARY else GameUiPalette.TEXT_SECONDARY
+        UiIcons.drawHapticsIcon(shapes, lay.setHapticsBtn.x + 24f, lay.setHapticsBtn.centerY, hapColor, GameUiPalette.SURFACE_ELEVATED, !s.hapticsEnabled, 0.85f)
+        UiIcons.drawToggleSwitch(shapes, lay.setHapticsBtn.x + lay.setHapticsBtn.w - 14f, lay.setHapticsBtn.centerY, s.hapticsEnabled)
+
+        val apColor = if (s.autoPauseOnEncounter) GameUiPalette.ACCENT_PRIMARY else GameUiPalette.TEXT_SECONDARY
+        UiIcons.drawAutoPauseIcon(shapes, lay.setAutoPauseBtn.x + 24f, lay.setAutoPauseBtn.centerY, apColor, GameUiPalette.SURFACE_ELEVATED, s.autoPauseOnEncounter, 0.85f)
+        UiIcons.drawToggleSwitch(shapes, lay.setAutoPauseBtn.x + lay.setAutoPauseBtn.w - 14f, lay.setAutoPauseBtn.centerY, s.autoPauseOnEncounter)
+
+        val rmColor = if (s.reducedMotion) GameUiPalette.ACCENT_PRIMARY else GameUiPalette.TEXT_SECONDARY
+        UiIcons.drawMotionIcon(shapes, lay.setReducedMotionBtn.x + 24f, lay.setReducedMotionBtn.centerY, rmColor, s.reducedMotion, 0.85f)
+        UiIcons.drawToggleSwitch(shapes, lay.setReducedMotionBtn.x + lay.setReducedMotionBtn.w - 14f, lay.setReducedMotionBtn.centerY, s.reducedMotion)
+
+        UiIcons.drawInfoIcon(shapes, lay.setAboutBtn.x + 24f, lay.setAboutBtn.centerY, GameUiPalette.ACCENT_PRIMARY, GameUiPalette.SURFACE_ELEVATED, 0.82f)
         shapes.end()
 
         batch.begin()
@@ -598,14 +705,14 @@ class BannerHudAndModals(
         GameUiPrimitives.drawLeftText(batch, sprites.font, layout, "GAMEPLAY & ACCESSIBILITY", lay.setRulesetBtn.x, lay.settingsSectionHeaderY, BannerTypography.SETTINGS_SECTION_HEADER, GameUiPalette.ACCENT_PRIMARY)
 
         GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "STYLE: ${s.audioStyle.displayName}", lay.setAudioStyleBtn.centerX, lay.setAudioStyleBtn.centerY, BannerTypography.SETTINGS_ROW_LONG)
-        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "MUSIC: ${if (s.musicEnabled) "ON" else "OFF"}", lay.setMusicBtn.centerX, lay.setMusicBtn.centerY, BannerTypography.SETTINGS_ROW_TOGGLE)
-        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "SFX: ${if (s.sfxEnabled) "ON" else "OFF"}", lay.setSfxBtn.centerX, lay.setSfxBtn.centerY, BannerTypography.SETTINGS_ROW_TOGGLE)
-        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "HAPTICS: ${if (s.hapticsEnabled) "ON" else "OFF"}", lay.setHapticsBtn.centerX, lay.setHapticsBtn.centerY, BannerTypography.SETTINGS_ROW_TOGGLE)
+        GameUiPrimitives.drawLeftText(batch, sprites.font, layout, "MUSIC", lay.setMusicBtn.x + 48f, lay.setMusicBtn.centerY, BannerTypography.SETTINGS_ROW_TOGGLE)
+        GameUiPrimitives.drawLeftText(batch, sprites.font, layout, "SFX", lay.setSfxBtn.x + 48f, lay.setSfxBtn.centerY, BannerTypography.SETTINGS_ROW_TOGGLE)
+        GameUiPrimitives.drawLeftText(batch, sprites.font, layout, "HAPTICS", lay.setHapticsBtn.x + 48f, lay.setHapticsBtn.centerY, BannerTypography.SETTINGS_ROW_TOGGLE)
 
         GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "RULES: ${s.ruleset.displayName}", lay.setRulesetBtn.centerX, lay.setRulesetBtn.centerY, BannerTypography.SETTINGS_ROW_LONG)
-        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "AUTO-PAUSE: ${if (s.autoPauseOnEncounter) "ON" else "OFF"}", lay.setAutoPauseBtn.centerX, lay.setAutoPauseBtn.centerY, BannerTypography.SETTINGS_ROW_LONG)
-        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "REDUCED MOTION: ${if (s.reducedMotion) "ON" else "OFF"}", lay.setReducedMotionBtn.centerX, lay.setReducedMotionBtn.centerY, BannerTypography.SETTINGS_ROW_LONG)
-        GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "ABOUT ART OF WAR", lay.setAboutBtn.centerX, lay.setAboutBtn.centerY, BannerTypography.SETTINGS_ROW_LONG)
+        GameUiPrimitives.drawLeftText(batch, sprites.font, layout, "AUTO-PAUSE", lay.setAutoPauseBtn.x + 48f, lay.setAutoPauseBtn.centerY, BannerTypography.SETTINGS_ROW_LONG)
+        GameUiPrimitives.drawLeftText(batch, sprites.font, layout, "REDUCED MOTION", lay.setReducedMotionBtn.x + 48f, lay.setReducedMotionBtn.centerY, BannerTypography.SETTINGS_ROW_LONG)
+        GameUiPrimitives.drawLeftText(batch, sprites.font, layout, "ABOUT ART OF WAR", lay.setAboutBtn.x + 48f, lay.setAboutBtn.centerY, BannerTypography.SETTINGS_ROW_LONG)
 
         GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "RESET SAVE", lay.setResetBtn.centerX, lay.setResetBtn.centerY, BannerTypography.SETTINGS_RESET_BTN, GameUiPalette.BG_CANVAS)
         GameUiPrimitives.drawCenteredText(batch, sprites.font, layout, "DONE", lay.setCloseBtn.centerX, lay.setCloseBtn.centerY, BannerTypography.SETTINGS_DONE_BTN, GameUiPalette.BG_CANVAS)
@@ -618,6 +725,8 @@ class BannerHudAndModals(
         GameUiPrimitives.drawModalBackdropAndCard(shapes, lay.worldW, lay.worldH, card, GameUiPalette.ACCENT_PRIMARY)
 
         shapes.begin(ShapeRenderer.ShapeType.Filled)
+        GameUiPrimitives.drawButtonFilled(shapes, lay.aboutModalCloseXBtn, GameUiPalette.SURFACE_ELEVATED)
+        UiIcons.drawCloseIcon(shapes, lay.aboutModalCloseXBtn.centerX, lay.aboutModalCloseXBtn.centerY, GameUiPalette.TEXT_PRIMARY, 0.85f)
         GameUiPrimitives.drawRoundedRectFilled(
             shapes,
             lay.aboutTrustPill.x,
@@ -790,5 +899,11 @@ class BannerHudAndModals(
             if (warn) GameUiPalette.BG_CANVAS else GameUiPalette.TEXT_PRIMARY,
         )
         batch.end()
+    }
+
+    private fun measureTextWidth(text: String, scale: Float): Float {
+        sprites.font.data.setScale(scale)
+        layout.setText(sprites.font, text)
+        return layout.width
     }
 }

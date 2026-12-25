@@ -108,33 +108,49 @@ object SquadAndVisibilitySystem {
     }
 
     fun sightRadiusTiles(map: WarMap, squad: SquadState): Float {
-        val tile = map.tileAt(squad.tilePos)
+        val tile = map.tileAt(squad.worldX.toInt(), squad.worldY.toInt())
         val base = BASE_SIGHT_RADIUS + tile.terrain.sightBonus
         return if (squad.hasSpy) base * 2.0f else base
     }
 
     fun computeVisibleTiles(map: WarMap, squads: List<SquadState>, viewerSide: Side): BooleanArray {
         val vis = BooleanArray(map.width * map.height)
+        computeVisibleTiles(map, squads, viewerSide, vis)
+        return vis
+    }
+
+    /**
+     * Zero-allocation visibility computation writing directly into [out].
+     */
+    fun computeVisibleTiles(
+        map: WarMap,
+        squads: List<SquadState>,
+        viewerSide: Side,
+        out: BooleanArray,
+    ) {
         if (!map.fogOfWar) {
-            vis.fill(true)
-            return vis
+            out.fill(true)
+            return
         }
+        out.fill(false)
 
         // Friendly villages and forts provide local 2-tile vision
-        for (tile in map.tiles) {
+        val tiles = map.tiles
+        for (i in tiles.indices) {
+            val tile = tiles[i]
             if ((tile.terrain == TerrainType.VILLAGE || tile.terrain == TerrainType.FORT) &&
                 tile.owner == viewerSide
             ) {
-                revealCircle(map, vis, tile.x + 0.5f, tile.y + 0.5f, 2.2f)
+                revealCircle(map, out, tile.x + 0.5f, tile.y + 0.5f, 2.2f)
             }
         }
 
-        for (squad in squads) {
+        for (i in squads.indices) {
+            val squad = squads[i]
             if (squad.side != viewerSide || squad.totalSoldiers <= 0) continue
             val radius = sightRadiusTiles(map, squad)
-            revealCircle(map, vis, squad.worldX, squad.worldY, radius)
+            revealCircle(map, out, squad.worldX, squad.worldY, radius)
         }
-        return vis
     }
 
     private fun revealCircle(map: WarMap, vis: BooleanArray, cx: Float, cy: Float, radius: Float) {
@@ -152,9 +168,10 @@ object SquadAndVisibilitySystem {
 
     fun isSquadVisibleToSide(map: WarMap, squads: List<SquadState>, target: SquadState, viewerSide: Side): Boolean {
         if (target.side == viewerSide || !map.fogOfWar) return true
-        val targetTile = map.tileAt(target.tilePos)
+        val targetTile = map.tileAt(target.worldX.toInt(), target.worldY.toInt())
         val concealment = targetTile.terrain.concealmentFactor
-        for (watcher in squads) {
+        for (i in squads.indices) {
+            val watcher = squads[i]
             if (watcher.side != viewerSide || watcher.totalSoldiers <= 0) continue
             val maxRange = sightRadiusTiles(map, watcher) * concealment
             val dist = hypot(watcher.worldX - target.worldX, watcher.worldY - target.worldY)

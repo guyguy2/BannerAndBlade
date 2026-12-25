@@ -145,4 +145,18 @@ class SquadVisibilityAndSpyTest {
         assertEquals(hunter.id, squads.first().id)
         assertTrue(events.contains(SimEvent.SpyCaptured))
     }
+
+    @Test
+    fun zeroAllocComputeVisibleTilesMatchesAllocatingOverloadAndClearsStaleBits() {
+        val map = testMap(TerrainType.PLAINS, fog = true)
+        val sq = SquadState(1, "Scout", Side.PLAYER, knights = 4, barbarians = 0, archers = 0, spies = 0, worldX = 3.5f, worldY = 5.5f)
+        val squads = listOf(sq)
+
+        val scratch = BooleanArray(map.width * map.height) { true } // pre-dirty with stale true bits
+        SquadAndVisibilitySystem.computeVisibleTiles(map, squads, Side.PLAYER, scratch)
+        val fresh = SquadAndVisibilitySystem.computeVisibleTiles(map, squads, Side.PLAYER)
+
+        assertTrue("Zero-alloc computeVisibleTiles must match allocating overload exactly", fresh.contentEquals(scratch))
+        assertFalse("Stale bits far from squad must be cleared", scratch[5 * map.width + 16])
+    }
 }

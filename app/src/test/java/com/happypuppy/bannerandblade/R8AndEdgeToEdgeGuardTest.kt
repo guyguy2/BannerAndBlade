@@ -68,4 +68,55 @@ class R8AndEdgeToEdgeGuardTest {
             !stylesV35Xml.contains("android:navigationBarColor"),
         )
     }
+
+    @Test
+    fun manifestDeclaresGameAppCategoryAndLargeScreenConfigChanges() {
+        val manifest = File(resolveAppDir(), "src/main/AndroidManifest.xml").readText()
+        assertTrue(
+            "AndroidManifest.xml must declare android:appCategory=\"game\"",
+            manifest.contains("android:appCategory=\"game\""),
+        )
+        assertTrue(
+            "AndroidManifest.xml must include smallestScreenSize in android:configChanges",
+            manifest.contains("smallestScreenSize"),
+        )
+        assertTrue(
+            "AndroidManifest.xml must include uiMode in android:configChanges",
+            manifest.contains("uiMode"),
+        )
+        assertTrue(
+            "AndroidManifest.xml must not request INTERNET permission",
+            !manifest.contains("android.permission.INTERNET"),
+        )
+    }
+
+    @Test
+    fun inAppPrivacyPolicyUrlMatchesStoreListingExactly() {
+        val appDir = resolveAppDir()
+        val launcherSrc = File(appDir, "src/main/java/com/happypuppy/bannerandblade/AndroidLauncher.kt").readText()
+        val repoRoot = appDir.parentFile ?: appDir
+        val storeListing = File(repoRoot, "docs/store-assets/store_listing.md").readText()
+
+        val expectedUrl = "https://guyguy2.github.io/BannerAndBlade/privacy.html"
+        assertTrue(
+            "store_listing.md must contain canonical privacy URL $expectedUrl",
+            storeListing.contains(expectedUrl),
+        )
+        assertTrue(
+            "AndroidLauncher.kt must open canonical privacy URL $expectedUrl (case-sensitive GitHub Pages)",
+            launcherSrc.contains(expectedUrl),
+        )
+    }
+
+    @Test
+    fun hotRenderersAvoidPerFrameAllocations() {
+        val appDir = resolveAppDir()
+        val mapSrc = File(appDir, "src/main/java/com/happypuppy/bannerandblade/render/StrategicMapRenderer.kt").readText()
+        val tactSrc = File(appDir, "src/main/java/com/happypuppy/bannerandblade/render/TacticalBattleRenderer.kt").readText()
+        val hudSrc = File(appDir, "src/main/java/com/happypuppy/bannerandblade/ui/BannerHudAndModals.kt").readText()
+
+        assertTrue("StrategicMapRenderer must write visibility directly into visibleCache (no System.arraycopy)", !mapSrc.contains("System.arraycopy"))
+        assertTrue("TacticalBattleRenderer must use in-place sort (no sortWith)", !tactSrc.contains(".sortWith("))
+        assertTrue("BannerHudAndModals must not call .filter in renderStrategicHud", !hudSrc.contains(".filter {"))
+    }
 }

@@ -5,6 +5,7 @@ import com.badlogic.gdx.graphics.g2d.GlyphLayout
 import com.badlogic.gdx.graphics.g2d.SpriteBatch
 import com.badlogic.gdx.graphics.glutils.ShapeRenderer
 import com.happypuppy.bannerandblade.sim.BannerEngine
+import com.happypuppy.bannerandblade.sim.BannerLayout
 import com.happypuppy.bannerandblade.sim.BannerTypography
 import com.happypuppy.bannerandblade.sim.Side
 import com.happypuppy.bannerandblade.sim.TacticalCombatSystem
@@ -26,7 +27,7 @@ class TacticalBattleRenderer(
     private val layout = GlyphLayout()
     private val tmpColor = Color()
     private val sortedSoldiers = ArrayList<TacticalSoldier>(32)
-    private val yComparator = Comparator<TacticalSoldier> { a, b -> b.y.compareTo(a.y) }
+    private val scratchBanner = StringBuilder(64)
     private var animTime = 0f
 
     fun render(
@@ -36,11 +37,21 @@ class TacticalBattleRenderer(
         shapes: ShapeRenderer,
     ) {
         val battle = engine.activeBattle ?: return
-        if (!engine.settings.reducedMotion) {
+        val reducedMotion = engine.effectiveReducedMotion
+        if (!reducedMotion) {
             animTime += dt
         }
-        val worldW = engine.layout.worldW
-        val worldH = engine.layout.worldH
+        val lay = engine.layout
+        val worldW = lay.worldW
+        val worldH = lay.worldH
+        val bannerY = lay.playfieldRect.y + lay.playfieldRect.h - 14f
+
+        // Center 960x540 tactical arena on expanded viewports (20:9 / 4:3) while keeping top HP bars clear of banner.
+        val ox = lay.usableCenterX - BannerLayout.BASE_WORLD_W * 0.5f
+        val maxOy = (bannerY - 16f) - (TacticalCombatSystem.ARENA_MAX_Y + 56f)
+        val minOy = (lay.playfieldRect.y + 8f) - TacticalCombatSystem.ARENA_MIN_Y
+        val rawOy = (worldH - BannerLayout.BASE_WORLD_H) * 0.5f
+        val oy = if (minOy <= maxOy) rawOy.coerceIn(minOy, maxOy) else maxOy
 
         // 1. Cover-aspect backdrop
         val bgTex = sprites.backdropFor(battle.terrain)
@@ -57,54 +68,67 @@ class TacticalBattleRenderer(
         GameUiPrimitives.enableAlphaBlend()
         shapes.begin(ShapeRenderer.ShapeType.Filled)
         shapes.color = tmpColor.set(0.03f, 0.05f, 0.10f, 0.22f)
-        shapes.rect(0f, TacticalCombatSystem.ARENA_MIN_Y - 24f, worldW, TacticalCombatSystem.ARENA_MAX_Y - TacticalCombatSystem.ARENA_MIN_Y + 48f)
+        shapes.rect(
+            0f,
+            TacticalCombatSystem.ARENA_MIN_Y + oy - 24f,
+            worldW,
+            TacticalCombatSystem.ARENA_MAX_Y - TacticalCombatSystem.ARENA_MIN_Y + 48f,
+        )
 
-        if (battle.isFortSiege) {
+        if (battle.isFortSiege && battle.fortOwner != Side.NEUTRAL) {
+            val wallX = (if (battle.fortOwner == Side.PLAYER) 190f else 752f) + ox
+            val wallTrim = if (battle.fortOwner == Side.PLAYER) GameUiPalette.ACCENT_PRIMARY else GameUiPalette.ACCENT_DANGER
             shapes.color = tmpColor.set(0.32f, 0.34f, 0.40f, 0.72f)
-            shapes.rect(190f, TacticalCombatSystem.ARENA_MIN_Y - 10f, 18f, TacticalCombatSystem.ARENA_MAX_Y - TacticalCombatSystem.ARENA_MIN_Y + 18f)
-            shapes.color = GameUiPalette.ACCENT_PRIMARY
-            shapes.rect(190f, TacticalCombatSystem.ARENA_MAX_Y + 8f, 18f, 4f)
+            shapes.rect(wallX, TacticalCombatSystem.ARENA_MIN_Y + oy - 10f, 18f, TacticalCombatSystem.ARENA_MAX_Y - TacticalCombatSystem.ARENA_MIN_Y + 18f)
+            shapes.color = wallTrim
+            shapes.rect(wallX, TacticalCombatSystem.ARENA_MAX_Y + oy + 8f, 18f, 4f)
         }
 
         if (battle.friendlyFireRiskActive) {
-            val pulse = if (engine.settings.reducedMotion) 0.25f else (0.18f + 0.12f * abs(sin(animTime * 6f)))
+            val pulse = if (reducedMotion) 0.25f else (0.18f + 0.12f * abs(sin(animTime * 6f)))
             shapes.color = tmpColor.set(
                 GameUiPalette.ACCENT_DANGER.r,
                 GameUiPalette.ACCENT_DANGER.g,
                 GameUiPalette.ACCENT_DANGER.b,
                 pulse,
             )
-            shapes.rect(420f, TacticalCombatSystem.ARENA_MIN_Y, 120f, TacticalCombatSystem.ARENA_MAX_Y - TacticalCombatSystem.ARENA_MIN_Y)
+            shapes.rect(420f + ox, TacticalCombatSystem.ARENA_MIN_Y + oy, 120f, TacticalCombatSystem.ARENA_MAX_Y - TacticalCombatSystem.ARENA_MIN_Y)
         }
 
-        // Ground shadow ellipses under active soldiers
+        // Ground shadow ellipses under active soldiers (zero-alloc in-place insertion sort by Y desc)
         sortedSoldiers.clear()
-        for (s in battle.soldiers) {
+        val soldiers = battle.soldiers
+        for (i in soldiers.indices) {
+            val s = soldiers[i]
             if (s.alive) sortedSoldiers.add(s)
         }
-        sortedSoldiers.sortWith(yComparator)
+        sortSoldiersByYDescending(sortedSoldiers)
 
         shapes.color = tmpColor.set(0.02f, 0.03f, 0.06f, 0.45f)
-        for (s in sortedSoldiers) {
-            shapes.ellipse(s.x - 14f, s.y - 4f, 28f, 9f)
+        for (i in sortedSoldiers.indices) {
+            val s = sortedSoldiers[i]
+            shapes.ellipse(s.x + ox - 14f, s.y + oy - 4f, 28f, 9f)
         }
         shapes.end()
 
         // 3. Y-sorted 14v14 soldiers + arrow trajectories + clash sparks
         batch.begin()
-        for (s in sortedSoldiers) {
+        for (i in sortedSoldiers.indices) {
+            val s = sortedSoldiers[i]
             val texKey = spriteKeyFor(s)
             val tex = sprites.get(texKey)
             val h = 48f
             val w = h * (tex.width.toFloat() / tex.height.coerceAtLeast(1).toFloat())
-            val bob = if (engine.settings.reducedMotion) 0f else abs(sin(animTime * 7f + s.id)) * 2.5f
+            val bob = if (reducedMotion) 0f else abs(sin(animTime * 7f + s.id)) * 2.5f
             val flipX = s.side == Side.ENEMY
             val hpRatio = (s.hp / s.maxHp).coerceIn(0f, 1f)
+            val drawX = s.x + ox
+            val drawY = s.y + oy
             batch.color = if (hpRatio < 0.35f) tmpColor.set(1f, 0.72f, 0.72f, 1f) else Color.WHITE
             batch.draw(
                 tex,
-                s.x - w * 0.5f,
-                s.y + bob,
+                drawX - w * 0.5f,
+                drawY + bob,
                 w,
                 h,
                 0,
@@ -117,21 +141,23 @@ class TacticalBattleRenderer(
 
             if (s.slashTimer > 0.05f && s.type != UnitType.ARCHER) {
                 val clashTex = sprites.get("fx_sword_clash")
-                val fxX = if (s.side == Side.PLAYER) s.x + 14f else s.x - 30f
+                val fxX = if (s.side == Side.PLAYER) drawX + 14f else drawX - 30f
                 batch.color = Color.WHITE
-                batch.draw(clashTex, fxX, s.y + 18f, 22f, 22f)
+                batch.draw(clashTex, fxX, drawY + 18f, 22f, 22f)
             }
         }
 
         // Flying arrows
         val arrowTex = sprites.get("fx_arrow_flight")
-        for (arrow in battle.arrows) {
+        val arrows = battle.arrows
+        for (i in arrows.indices) {
+            val arrow = arrows[i]
             val flipArrow = arrow.shooterSide == Side.ENEMY
             batch.color = Color.WHITE
             batch.draw(
                 arrowTex,
-                arrow.currentX - 10f,
-                arrow.currentY - 5f,
+                arrow.currentX + ox - 10f,
+                arrow.currentY + oy - 5f,
                 20f,
                 10f,
                 0,
@@ -148,33 +174,68 @@ class TacticalBattleRenderer(
         // 4. Soldier HP micro-bars
         GameUiPrimitives.enableAlphaBlend()
         shapes.begin(ShapeRenderer.ShapeType.Filled)
-        for (s in sortedSoldiers) {
+        for (i in sortedSoldiers.indices) {
+            val s = sortedSoldiers[i]
             if (s.hp >= s.maxHp * 0.99f) continue
             val ratio = (s.hp / s.maxHp).coerceIn(0f, 1f)
             val bw = 24f
+            val drawX = s.x + ox
+            val drawY = s.y + oy
             shapes.color = GameUiPalette.SURFACE_HUD
-            shapes.rect(s.x - bw * 0.5f, s.y + 52f, bw, 4f)
+            shapes.rect(drawX - bw * 0.5f, drawY + 52f, bw, 4f)
             shapes.color = if (s.side == Side.PLAYER) GameUiPalette.ACCENT_PRIMARY else GameUiPalette.ACCENT_DANGER
-            shapes.rect(s.x - bw * 0.5f, s.y + 52f, bw * ratio, 4f)
+            shapes.rect(drawX - bw * 0.5f, drawY + 52f, bw * ratio, 4f)
         }
         shapes.end()
 
-        // 5. Top live troop count banner over battlefield
+        // 5. Top live troop count banner over battlefield (zero-alloc StringBuilder)
         batch.begin()
-        val pAlive = battle.aliveCount(Side.PLAYER)
-        val eAlive = battle.aliveCount(Side.ENEMY)
-        val fortLabel = if (battle.isFortSiege) " [FORT WALLS +45%]" else ""
+        var pAlive = 0
+        var eAlive = 0
+        for (i in sortedSoldiers.indices) {
+            if (sortedSoldiers[i].side == Side.PLAYER) pAlive++ else eAlive++
+        }
+        scratchBanner.setLength(0)
+        appendUpperAscii(scratchBanner, battle.terrain.label)
+        if (battle.isFortSiege && battle.fortOwner != Side.NEUTRAL) {
+            scratchBanner.append(if (battle.fortOwner == Side.PLAYER) " [YOUR FORT +45%]" else " [FOE FORT +45%]")
+        }
+        scratchBanner.append("   YOU ")
+        scratchBanner.append(pAlive)
+        scratchBanner.append("  vs  ")
+        scratchBanner.append(eAlive)
+        scratchBanner.append(" FOE")
         GameUiPrimitives.drawCenteredText(
             batch,
             sprites.font,
             layout,
-            "${battle.terrain.label.uppercase()}$fortLabel   YOU $pAlive  vs  $eAlive FOE",
-            worldW * 0.5f,
-            engine.layout.playfieldRect.y + engine.layout.playfieldRect.h - 14f,
+            scratchBanner,
+            lay.usableCenterX,
+            bannerY,
             scale = BannerTypography.BATTLE_TOP_BANNER,
             color = GameUiPalette.TEXT_PRIMARY,
         )
         batch.end()
+    }
+
+    private fun sortSoldiersByYDescending(list: ArrayList<TacticalSoldier>) {
+        for (i in 1 until list.size) {
+            val key = list[i]
+            val keyY = key.y
+            var j = i - 1
+            while (j >= 0 && list[j].y < keyY) {
+                list[j + 1] = list[j]
+                j--
+            }
+            list[j + 1] = key
+        }
+    }
+
+    private fun appendUpperAscii(sb: StringBuilder, text: String) {
+        for (i in text.indices) {
+            val c = text[i]
+            sb.append(if (c in 'a'..'z') (c.code - 32).toChar() else c)
+        }
     }
 
     private fun spriteKeyFor(s: TacticalSoldier): String {

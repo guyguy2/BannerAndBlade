@@ -130,4 +130,136 @@ class TacticalCombatAndRpsTest {
             assertTrue(py in TacticalCombatSystem.ARENA_MIN_Y..TacticalCombatSystem.ARENA_MAX_Y)
         }
     }
+
+    @Test
+    fun enemyOwnedFortGrantsWallBonusToEnemyGarrisonNotAttackingPlayer() {
+        val engine = BannerEngine(seed = 99L)
+        engine.startCampaign(1) // Tile (15, 5) is ENEMY FORT
+        val p = engine.squads.first { it.side == Side.PLAYER }
+        val e = engine.squads.first { it.side == Side.ENEMY }
+        p.knights = 4; p.barbarians = 0; p.archers = 4; p.spies = 0
+        e.knights = 4; e.barbarians = 0; e.archers = 4; e.spies = 0
+        // Player approaches enemy garrisoned on ENEMY Fort (15, 5) from adjacent Plains/Road tile (14, 5)
+        p.worldX = 14.9f; p.worldY = 5.5f
+        e.worldX = 15.5f; e.worldY = 5.5f
+
+        val events = mutableListOf<SimEvent>()
+        engine.step(0.02f, events)
+        val enc = engine.activeEncounter
+        assertTrue("Expected encounter to be detected as a fort siege", enc != null && enc.isFortSiege)
+
+        engine.commandEncounterBattle(events)
+        val battle = engine.activeBattle!!
+        val playerKnightHp = battle.soldiers.first { it.side == Side.PLAYER && it.type == UnitType.KNIGHT }.maxHp
+        val enemyKnightHp = battle.soldiers.first { it.side == Side.ENEMY && it.type == UnitType.KNIGHT }.maxHp
+        assertTrue(
+            "Enemy garrison on enemy fort must have higher HP ($enemyKnightHp) than attacking player ($playerKnightHp)",
+            enemyKnightHp > playerKnightHp * 1.25f,
+        )
+    }
+
+    @Test
+    fun nonFortTerrainCombatModifierAffectsSoldierHp() {
+        val p = SquadState(1, "P", Side.PLAYER, knights = 4, barbarians = 0, archers = 0, spies = 0, worldX = 5.5f, worldY = 5.5f)
+        val e = SquadState(2, "E", Side.ENEMY, knights = 4, barbarians = 0, archers = 0, spies = 0, worldX = 5.5f, worldY = 5.5f)
+        val plainsBattle = TacticalCombatSystem.createBattleState(p, e, GridPos(5, 5), TerrainType.PLAINS, Ruleset.TACTICAL_16BIT)
+        val mountainBattle = TacticalCombatSystem.createBattleState(p, e, GridPos(5, 5), TerrainType.MOUNTAIN, Ruleset.TACTICAL_16BIT)
+
+        val plainsHp = plainsBattle.soldiers.first { it.side == Side.PLAYER }.maxHp
+        val mountainHp = mountainBattle.soldiers.first { it.side == Side.PLAYER }.maxHp
+        assertTrue(
+            "Mountain combatModifier (+0.35) should raise HP ($mountainHp) above Plains ($plainsHp)",
+            mountainHp > plainsHp * 1.2f,
+        )
+    }
+
+    @Test
+    fun encounterGuardsSplitJoinAndRetreatMovesAwayFromWesternEnemy() {
+        val engine = BannerEngine(seed = 55L)
+        engine.startCampaign(1)
+        val p = engine.squads.first { it.side == Side.PLAYER }
+        val p2 = engine.squads.filter { it.side == Side.PLAYER }[1]
+        val e = engine.squads.first { it.side == Side.ENEMY }
+        // Enemy attacks from the WEST of the player
+        e.worldX = 7.5f; e.worldY = 5.5f
+        p.worldX = 8.0f; p.worldY = 5.5f
+        p2.worldX = 8.5f; p2.worldY = 5.5f
+        engine.selectedSquadId = p.id
+
+        val events = mutableListOf<SimEvent>()
+        engine.step(0.02f, events)
+        assertTrue("Expected active encounter", engine.activeEncounter != null)
+
+        // Split and Join must be blocked while encounter is active
+        val splitRes = engine.splitSelectedSquad(SquadAndVisibilitySystem.SplitTransfer(knights = 1), events)
+        assertEquals(null, splitRes)
+        val joinRes = engine.joinSelectedWithNearest(events)
+        assertEquals(false, joinRes)
+
+        // Retreating from a Western enemy must move AWAY (East, not West into the enemy)
+        val startX = p.worldX
+        engine.retreatEncounter(events)
+        assertTrue(
+            "Expected retreat from Western enemy to move East (> $startX), got ${p.worldX}",
+            p.worldX > startX,
+        )
+        val distAfter = kotlin.math.hypot(p.worldX - e.worldX, p.worldY - e.worldY)
+        assertTrue("Expected post-retreat distance ($distAfter) > ENCOUNTER_DISTANCE", distAfter > BannerEngine.ENCOUNTER_DISTANCE)
+    }
+
+    @Test
+    fun tacticalArenaTopSoldiersAndHpBarsStayClearOfTopTroopBanner() {
+        val layout = BannerLayout()
+        layout.recompute(960f, 540f)
+        val topBannerBottom = layout.playfieldRect.y + layout.playfieldRect.h - 28f
+        val maxSoldierHpBarTop = TacticalCombatSystem.ARENA_MAX_Y + 56f
+        assertTrue(
+            "Top soldier HP bar ($maxSoldierHpBarTop) overlaps top troop-count banner ($topBannerBottom)",
+            maxSoldierHpBarTop <= topBannerBottom,
+        )
+    }
+
+    @Test
+    fun enemyFortArcherDamageBonusAppliesOnlyToFortOwner() {
+        val p = SquadState(1, "Attacker", Side.PLAYER, knights = 2, barbarians = 0, archers = 4, spies = 0, worldX = 14.9f, worldY = 5.5f)
+        val e = SquadState(2, "Garrison", Side.ENEMY, knights = 2, barbarians = 0, archers = 4, spies = 0, worldX = 15.5f, worldY = 5.5f)
+        val battle = TacticalCombatSystem.createBattleState(
+            playerSquad = p,
+            enemySquad = e,
+            tile = GridPos(15, 5),
+            terrain = TerrainType.FORT,
+            ruleset = Ruleset.TACTICAL_16BIT,
+            fortOwner = Side.ENEMY,
+        )
+        val events = mutableListOf<SimEvent>()
+        val prng = SplitMix64(13L)
+        var playerArrowDmg = 0f
+        var enemyArrowDmg = 0f
+        repeat(120) {
+            TacticalCombatSystem.stepBattle(battle, 1f / 60f, prng, events)
+            for (a in battle.arrows) {
+                if (a.shooterSide == Side.PLAYER && playerArrowDmg == 0f) playerArrowDmg = a.damage
+                if (a.shooterSide == Side.ENEMY && enemyArrowDmg == 0f) enemyArrowDmg = a.damage
+            }
+            if (playerArrowDmg > 0f && enemyArrowDmg > 0f) return@repeat
+        }
+        assertTrue("Expected enemy fort arrows ($enemyArrowDmg) to out-damage attacking player arrows ($playerArrowDmg)", enemyArrowDmg > playerArrowDmg * 1.25f)
+    }
+
+    @Test
+    fun postBattleRetreatPushesRetreatingSquadBeyondEncounterDistance() {
+        val engine = BannerEngine(seed = 33L)
+        engine.startCampaign(1)
+        val p = engine.squads.first { it.side == Side.PLAYER }
+        val e = engine.squads.first { it.side == Side.ENEMY }
+        p.worldX = 8.0f; p.worldY = 5.5f
+        e.worldX = 8.3f; e.worldY = 5.5f
+        val battle = TacticalCombatSystem.createBattleState(p, e, GridPos(8, 5), TerrainType.PLAINS, Ruleset.TACTICAL_16BIT)
+        battle.resolvedWinner = Side.ENEMY
+        battle.retreatSide = Side.PLAYER
+
+        TacticalCombatSystem.applyBattleOutcomeToSquads(battle, p, e, engine.squads, engine.map)
+        val dist = kotlin.math.hypot(p.worldX - e.worldX, p.worldY - e.worldY)
+        assertTrue("Retreated squad must be pushed beyond ENCOUNTER_DISTANCE, got $dist", dist > BannerEngine.ENCOUNTER_DISTANCE)
+    }
 }

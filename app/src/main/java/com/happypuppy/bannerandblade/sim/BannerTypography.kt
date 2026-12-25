@@ -11,7 +11,18 @@ object BannerTypography {
     const val ARCADE_FONT_DESCENT: Float = 8f
     const val MAX_CRISP_SCALE: Float = 1.00f
     const val MIN_TOUCH_TARGET: Float = 48f
+    const val MIN_PHYSICAL_HIT_TARGET: Float = 64f
     const val EQ_SP_PER_SCALE: Float = 27.43f
+
+    fun fitScale(
+        naturalWidth: Float,
+        maxWidth: Float,
+        baseScale: Float,
+        minScale: Float = 0.28f,
+    ): Float {
+        if (naturalWidth <= 0f || naturalWidth <= maxWidth) return baseScale
+        return (baseScale * (maxWidth / naturalWidth)).coerceIn(minScale, baseScale)
+    }
 
     // Startup splash
     const val INTRO_PRESENTER: Float = 0.62f

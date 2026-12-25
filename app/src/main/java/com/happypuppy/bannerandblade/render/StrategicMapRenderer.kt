@@ -26,6 +26,7 @@ class StrategicMapRenderer(
     private val layout = GlyphLayout()
     private val tmpColor = Color()
     private val scratchSortedSquads = ArrayList<SquadState>(24)
+    private val scratchText = StringBuilder(16)
     private var visibleCache = BooleanArray(0)
     private var animTime = 0f
 
@@ -66,7 +67,7 @@ class StrategicMapRenderer(
         batch: SpriteBatch,
         shapes: ShapeRenderer,
     ) {
-        if (!engine.settings.reducedMotion) {
+        if (!engine.effectiveReducedMotion) {
             animTime += dt
         }
         updateProjection(engine)
@@ -78,8 +79,7 @@ class StrategicMapRenderer(
         if (visibleCache.size != map.width * map.height) {
             visibleCache = BooleanArray(map.width * map.height)
         }
-        val vis = SquadAndVisibilitySystem.computeVisibleTiles(map, engine.squads, Side.PLAYER)
-        System.arraycopy(vis, 0, visibleCache, 0, vis.size)
+        SquadAndVisibilitySystem.computeVisibleTiles(map, engine.squads, Side.PLAYER, visibleCache)
 
         // 1. Dark theater board frame
         GameUiPrimitives.enableAlphaBlend()
@@ -181,7 +181,7 @@ class StrategicMapRenderer(
                 drawDottedLine(shapes, sx, sy, tx, ty, 8f, 3f)
             }
             // Selected squad highlight pulse ring
-            val pulse = if (engine.settings.reducedMotion) 1f else (0.85f + 0.15f * sin(animTime * 5f))
+            val pulse = if (engine.effectiveReducedMotion) 1f else (0.85f + 0.15f * sin(animTime * 5f))
             shapes.color = tmpColor.set(
                 GameUiPalette.ACCENT_PRIMARY.r,
                 GameUiPalette.ACCENT_PRIMARY.g,
@@ -266,15 +266,18 @@ class StrategicMapRenderer(
 
         // Squad count badges + ETA badge
         batch.begin()
-        for (sq in scratchSortedSquads) {
+        for (i in scratchSortedSquads.indices) {
+            val sq = scratchSortedSquads[i]
             val sx = ox + sq.worldX * ts
             val sy = oy + sq.worldY * ts
             val labelColor = if (sq.side == Side.PLAYER) GameUiPalette.TEXT_PRIMARY else GameUiPalette.ACCENT_DANGER
+            scratchText.setLength(0)
+            scratchText.append(sq.totalSoldiers)
             GameUiPrimitives.drawCenteredText(
                 batch,
                 sprites.font,
                 layout,
-                sq.totalSoldiers.toString(),
+                scratchText,
                 sx,
                 sy + ts * 0.40f,
                 scale = BannerTypography.MAP_SQUAD_COUNT,
@@ -285,12 +288,14 @@ class StrategicMapRenderer(
             val dst = engine.previewDestination!!
             val dx = ox + (dst.x + 0.5f) * ts
             val dy = oy + (dst.y + 0.9f) * ts
-            val etaTxt = "${preview.etaSeconds.toInt().coerceAtLeast(1)}s"
+            scratchText.setLength(0)
+            scratchText.append(preview.etaSeconds.toInt().coerceAtLeast(1))
+            scratchText.append('s')
             GameUiPrimitives.drawCenteredText(
                 batch,
                 sprites.font,
                 layout,
-                etaTxt,
+                scratchText,
                 dx,
                 dy,
                 scale = BannerTypography.MAP_ETA_BADGE,

@@ -131,4 +131,75 @@ class SaveCodecAndContrastTest {
         assertEquals(1f, splash.contentScale, 0.001f)
         assertEquals(1f, splash.contentAlpha, 0.001f)
     }
+
+    @Test
+    fun horizontalSafeInsetsKeepAllHudControlsInsideSafeBounds() {
+        val layout = BannerLayout()
+        val left = 44f
+        val right = 44f
+        val top = 18f
+        val bottom = 18f
+        layout.recompute(1200f, 540f, safeTopInset = top, safeBottomInset = bottom, safeLeftInset = left, safeRightInset = right)
+
+        val hudControls = listOf(
+            layout.overviewBtn,
+            layout.pauseBtn,
+            layout.settingsBtn,
+            layout.stratSplitBtn,
+            layout.stratJoinBtn,
+            layout.stratFormationBtn,
+            layout.stratHaltBtn,
+            layout.stratOverviewBtn,
+            layout.campaignBackBtn,
+            layout.campaignLaunchBtn,
+            layout.customBackBtn,
+            layout.customLaunchBtn,
+            layout.encounterCommandBtn,
+            layout.encounterAutoBtn,
+            layout.encounterRetreatBtn,
+        ) + layout.speedButtons.toList() + layout.rosterChips.toList()
+
+        for (btn in hudControls) {
+            assertTrue("Control $btn violates left safe inset $left", btn.x >= left - 0.01f)
+            assertTrue("Control $btn violates right safe inset ${1200f - right}", btn.x + btn.w <= 1200f - right + 0.01f)
+            assertTrue("Control $btn violates bottom safe inset $bottom", btn.y >= bottom - 0.01f)
+            assertTrue("Control $btn violates top safe inset ${540f - top}", btn.y + btn.h <= 540f - top + 0.01f)
+        }
+    }
+
+    @Test
+    fun physicalTouchHitRectsMeetFortyEightDpEquivalentOnPhoneHeight() {
+        // On Pixel_10 (411.4dp landscape height -> 540u), 48dp = 63.0u; touchHitRect enforces >= 64u (48.7dp).
+        val layout = BannerLayout()
+        layout.recompute(1212f, 540f, safeTopInset = 18f, safeBottomInset = 18f, safeLeftInset = 44f, safeRightInset = 44f)
+        val minPhysicalUnits = 48f * (540f / 411.43f)
+        val controls = listOf(
+            layout.overviewBtn, layout.pauseBtn, layout.settingsBtn,
+            layout.encounterCommandBtn, layout.encounterAutoBtn, layout.encounterRetreatBtn,
+            layout.setMusicBtn, layout.setReducedMotionBtn, layout.setModalCloseXBtn,
+            layout.aboutPrivacyBtn, layout.aboutRateBtn, layout.aboutModalCloseXBtn,
+            layout.formationCloseBtn, layout.splitKnightsMinus, layout.splitKnightsPlus,
+        ) + layout.speedButtons.toList() + layout.rosterChips.toList() + layout.formationSlotRects.toList()
+
+        for (ctrl in controls) {
+            val hit = BannerLayout.touchHitRect(ctrl)
+            assertTrue("Physical hit width ${hit.w} < $minPhysicalUnits for $ctrl", hit.w >= minPhysicalUnits)
+            assertTrue("Physical hit height ${hit.h} < $minPhysicalUnits for $ctrl", hit.h >= minPhysicalUnits)
+        }
+    }
+
+    @Test
+    fun systemReducedMotionDoesNotClobberPersistedUserPreference() {
+        val engine = BannerEngine()
+        val saved = SaveData(settings = GameSettings(reducedMotion = false))
+        engine.loadSaveData(saved)
+        engine.systemReducedMotion = true
+
+        assertTrue(engine.effectiveReducedMotion)
+        assertFalse(engine.exportSaveData().settings.reducedMotion)
+
+        // When OS re-enables animations, effectiveReducedMotion returns to user preference (false)
+        engine.systemReducedMotion = false
+        assertFalse(engine.effectiveReducedMotion)
+    }
 }

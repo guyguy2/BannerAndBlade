@@ -3,6 +3,7 @@ package com.happypuppy.bannerandblade.audio
 import com.badlogic.gdx.Gdx
 import com.badlogic.gdx.audio.Music
 import com.badlogic.gdx.audio.Sound
+import com.happypuppy.bannerandblade.sim.AudioPhasePlanner
 import com.happypuppy.bannerandblade.sim.AudioStyle
 import com.happypuppy.bannerandblade.sim.GamePhase
 import com.happypuppy.bannerandblade.sim.GameSettings
@@ -19,6 +20,7 @@ class BannerAudioController {
     private val musicTracks = HashMap<String, Music>(8)
     private val sfxMap = HashMap<String, Sound>(32)
     private val lastPlayMs = HashMap<String, Long>(32)
+    private val phasePlanner = AudioPhasePlanner()
 
     private var activeMusicKey: String? = null
     private var lastSfxSound: Sound? = null
@@ -33,7 +35,7 @@ class BannerAudioController {
         )
         for (key in musicFiles) {
             val m = Gdx.audio.newMusic(Gdx.files.internal("music/$key.wav"))
-            m.isLooping = key == "title_war_march" || key == "strategic_campaign" || key == "tactical_clash"
+            m.isLooping = AudioPhasePlanner.isLoopingTrack(key)
             musicTracks[key] = m
         }
 
@@ -51,38 +53,35 @@ class BannerAudioController {
     }
 
     fun updateMusicForPhase(phase: GamePhase, settings: GameSettings) {
-        if (!settings.musicEnabled || settings.audioStyle == AudioStyle.OFF) {
+        val decision = phasePlanner.update(phase, settings)
+
+        if (decision.stopAllSfx) {
+            stopAllSfx()
+        }
+        if (decision.stopAllMusic) {
             stopAllMusic()
+        }
+        if (decision.pauseActiveMusic) {
+            musicTracks[activeMusicKey]?.pause()
             return
         }
-        val target = when (phase) {
-            GamePhase.INTRO -> null
-            GamePhase.READY, GamePhase.CAMPAIGN_SELECT, GamePhase.CUSTOM_BATTLE -> "title_war_march"
-            GamePhase.STRATEGIC_MAP -> "strategic_campaign"
-            GamePhase.TACTICAL_BATTLE -> "tactical_clash"
-            GamePhase.VICTORY -> "victory_fanfare"
-            GamePhase.DEFEAT -> "defeat_dirge"
-            GamePhase.PAUSED -> null
-        }
 
-        if (target == null) {
-            if (phase == GamePhase.PAUSED) {
-                musicTracks[activeMusicKey]?.pause()
-            } else {
-                stopAllMusic()
+        val playKey = decision.playTrackKey
+        if (playKey == null) {
+            val current = musicTracks[activeMusicKey]
+            if (current != null && current.isPlaying) {
+                current.volume = decision.volume
             }
             return
         }
 
-        if (activeMusicKey != target) {
-            stopAllMusic()
-            activeMusicKey = target
-        }
-
-        val track = musicTracks[target] ?: return
-        val vol = if (settings.audioStyle == AudioStyle.PC_SPEAKER_1984) 0.28f else 0.45f
-        track.volume = vol
-        if (!track.isPlaying) {
+        activeMusicKey = playKey
+        val track = musicTracks[playKey] ?: return
+        track.volume = decision.volume
+        if (decision.isOneShot) {
+            track.stop()
+            track.play()
+        } else if (!track.isPlaying) {
             track.play()
         }
     }
@@ -158,19 +157,27 @@ class BannerAudioController {
         for (m in musicTracks.values) {
             if (m.isPlaying) m.pause()
         }
+        stopAllSfx()
+    }
+
+    private fun stopAllSfx() {
         for (s in sfxMap.values) {
             s.stop()
         }
+        lastSfxSound = null
     }
 
     private fun stopAllMusic() {
         for (m in musicTracks.values) {
-            if (m.isPlaying) m.stop()
+            m.stop()
         }
+        activeMusicKey = null
     }
 
     fun dispose() {
         stopAllMusic()
+        stopAllSfx()
+        phasePlanner.onStopAllMusic()
         for (m in musicTracks.values) m.dispose()
         for (s in sfxMap.values) s.dispose()
         musicTracks.clear()

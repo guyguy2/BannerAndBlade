@@ -51,6 +51,12 @@ class BannerBladeGdxGame(
     private var toastMessage: String? = null
     private var toastWarning = false
     private var toastTimer = 0f
+    private var lastInsetTop = -1
+    private var lastInsetBottom = -1
+    private var lastInsetLeft = -1
+    private var lastInsetRight = -1
+    private var lastScreenW = 0
+    private var lastScreenH = 0
 
     override fun create() {
         uiCam = OrthographicCamera()
@@ -67,9 +73,7 @@ class BannerBladeGdxGame(
 
         engine = BannerEngine()
         engine.loadSaveData(repository.load())
-        if (buildInfo.systemReducedMotionProvider()) {
-            engine.settings.reducedMotion = true
-        }
+        engine.systemReducedMotion = buildInfo.systemReducedMotionProvider()
 
         splash = StartupSplashController()
         hud = BannerHudAndModals(sprites, buildInfo)
@@ -101,21 +105,48 @@ class BannerBladeGdxGame(
 
     override fun resize(width: Int, height: Int) {
         uiViewport.update(width, height, true)
+        lastScreenW = width
+        lastScreenH = height
+        applySafeInsets(width, height)
+    }
+
+    private fun applySafeInsets(width: Int, height: Int) {
+        val safeW = width.coerceAtLeast(1)
         val safeH = height.coerceAtLeast(1)
+        val rawTop = Gdx.graphics.safeInsetTop
+        val rawBottom = Gdx.graphics.safeInsetBottom
+        val rawLeft = Gdx.graphics.safeInsetLeft
+        val rawRight = Gdx.graphics.safeInsetRight
+        lastInsetTop = rawTop
+        lastInsetBottom = rawBottom
+        lastInsetLeft = rawLeft
+        lastInsetRight = rawRight
+
+        val scaleX = uiViewport.worldWidth / safeW
         val scaleY = uiViewport.worldHeight / safeH
-        val safeTop = Gdx.graphics.safeInsetTop.toFloat() * scaleY
-        val safeBottom = Gdx.graphics.safeInsetBottom.toFloat() * scaleY
         engine.layout.recompute(
             worldW = uiViewport.worldWidth,
             worldH = uiViewport.worldHeight,
-            safeTopInset = safeTop,
-            safeBottomInset = safeBottom,
+            safeTopInset = rawTop.toFloat() * scaleY,
+            safeBottomInset = rawBottom.toFloat() * scaleY,
+            safeLeftInset = rawLeft.toFloat() * scaleX,
+            safeRightInset = rawRight.toFloat() * scaleX,
         )
     }
 
     override fun render() {
         val rawDt = Gdx.graphics.deltaTime
         val dt = rawDt.coerceIn(0f, BannerEngine.MAX_FRAME_DT)
+
+        if (Gdx.graphics.safeInsetTop != lastInsetTop ||
+            Gdx.graphics.safeInsetBottom != lastInsetBottom ||
+            Gdx.graphics.safeInsetLeft != lastInsetLeft ||
+            Gdx.graphics.safeInsetRight != lastInsetRight
+        ) {
+            applySafeInsets(lastScreenW.coerceAtLeast(Gdx.graphics.width), lastScreenH.coerceAtLeast(Gdx.graphics.height))
+        }
+
+        engine.systemReducedMotion = buildInfo.systemReducedMotionProvider()
 
         if (toastTimer > 0f) {
             toastTimer -= dt
@@ -125,7 +156,7 @@ class BannerBladeGdxGame(
         }
 
         if (splash.isActive) {
-            splash.step(dt, engine.settings.reducedMotion || buildInfo.systemReducedMotionProvider())
+            splash.step(dt, engine.effectiveReducedMotion)
             if (!splash.isActive) {
                 engine.finishIntro()
             }
@@ -135,10 +166,11 @@ class BannerBladeGdxGame(
 
         frameEvents.clear()
         engine.step(dt, frameEvents)
+        // Update phase music & stop stale combat SFX BEFORE playing transition events (e.g. Victory/Defeat/Pause).
+        audio.updateMusicForPhase(engine.phase, engine.settings)
         if (frameEvents.isNotEmpty()) {
             audio.handleEvents(frameEvents, engine.settings)
         }
-        audio.updateMusicForPhase(engine.phase, engine.settings)
 
         ScreenUtils.clear(
             GameUiPalette.BG_CANVAS.r,
@@ -173,12 +205,14 @@ class BannerBladeGdxGame(
     }
 
     override fun pause() {
+        inputController.resetTouchState()
         engine.pauseForLifecycle()
         audio.pauseAll()
         repository.save(engine.exportSaveData())
     }
 
     override fun resume() {
+        engine.systemReducedMotion = buildInfo.systemReducedMotionProvider()
         audio.updateMusicForPhase(engine.phase, engine.settings)
     }
 

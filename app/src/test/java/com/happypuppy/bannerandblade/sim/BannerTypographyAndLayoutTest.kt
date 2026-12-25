@@ -18,15 +18,18 @@ class BannerTypographyAndLayoutTest {
         val worldH: Float,
         val safeTop: Float,
         val safeBottom: Float,
+        val safeLeft: Float = 0f,
+        val safeRight: Float = 0f,
     )
 
     private val viewports = listOf(
         ViewportCfg("16:9-bare", 960f, 540f, 0f, 0f),
         ViewportCfg("16:9-insets", 960f, 540f, 16f, 16f),
         ViewportCfg("16:9-max-insets", 960f, 540f, 32f, 28f),
+        ViewportCfg("16:9-cutout", 960f, 540f, 18f, 18f, 44f, 44f),
         ViewportCfg("20:9-pixel10-bare", 1212f, 540f, 0f, 0f),
-        ViewportCfg("20:9-pixel10-insets", 1212f, 540f, 24f, 24f),
-        ViewportCfg("16:10-tablet", 960f, 600f, 16f, 16f),
+        ViewportCfg("20:9-pixel10-insets", 1212f, 540f, 24f, 24f, 44f, 44f),
+        ViewportCfg("16:10-tablet", 960f, 600f, 16f, 16f, 16f, 16f),
     )
 
     private val advances: Map<Char, Int> by lazy { loadFontAdvances() }
@@ -151,7 +154,7 @@ class BannerTypographyAndLayoutTest {
     @Test
     fun allInteractiveTouchTargetsAcrossAllScreensMeetFortyEightUnitFloor() {
         for (cfg in viewports) {
-            val l = BannerLayout().apply { recompute(cfg.worldW, cfg.worldH, cfg.safeTop, cfg.safeBottom) }
+            val l = BannerLayout().apply { recompute(cfg.worldW, cfg.worldH, cfg.safeTop, cfg.safeBottom, cfg.safeLeft, cfg.safeRight) }
             val allTargets = mutableListOf(
                 "titleCampaignBtn" to l.titleCampaignBtn,
                 "titleCustomBtn" to l.titleCustomBtn,
@@ -239,7 +242,7 @@ class BannerTypographyAndLayoutTest {
     @Test
     fun settingsModalTextFitsRowsAndNeverOverlaps() {
         for (cfg in viewports) {
-            val l = BannerLayout().apply { recompute(cfg.worldW, cfg.worldH, cfg.safeTop, cfg.safeBottom) }
+            val l = BannerLayout().apply { recompute(cfg.worldW, cfg.worldH, cfg.safeTop, cfg.safeBottom, cfg.safeLeft, cfg.safeRight) }
             val card = l.settingsCard
 
             val rowLabels = listOf(
@@ -292,7 +295,7 @@ class BannerTypographyAndLayoutTest {
     @Test
     fun aboutModalTextFitsCardAndNeverOverlaps() {
         for (cfg in viewports) {
-            val l = BannerLayout().apply { recompute(cfg.worldW, cfg.worldH, cfg.safeTop, cfg.safeBottom) }
+            val l = BannerLayout().apply { recompute(cfg.worldW, cfg.worldH, cfg.safeTop, cfg.safeBottom, cfg.safeLeft, cfg.safeRight) }
             val card = l.aboutCard
 
             val logoBox = SimRect(card.centerX - 35f, l.aboutLogoBottomY, 70f, 70f)
@@ -332,10 +335,10 @@ class BannerTypographyAndLayoutTest {
     @Test
     fun campaignCardsFitAllTenTitlesCommandersAndMetadataWithoutOverlap() {
         for (cfg in viewports) {
-            val l = BannerLayout().apply { recompute(cfg.worldW, cfg.worldH, cfg.safeTop, cfg.safeBottom) }
+            val l = BannerLayout().apply { recompute(cfg.worldW, cfg.worldH, cfg.safeTop, cfg.safeBottom, cfg.safeLeft, cfg.safeRight) }
             val worldBounds = SimRect(0f, 0f, cfg.worldW, cfg.worldH)
 
-            val headerBox = centeredInkBox("SELECT CAMPAIGN THEATER", cfg.worldW * 0.5f, l.campaignHeaderY, BannerTypography.CAMPAIGN_HEADER)
+            val headerBox = centeredInkBox("SELECT CAMPAIGN THEATER", l.usableCenterX, l.campaignHeaderY, BannerTypography.CAMPAIGN_HEADER)
             assertTrue("${cfg.tag}: campaign header inside screen", inside(headerBox, worldBounds, 12f, 4f))
 
             val screenElements = mutableListOf<Pair<String, SimRect>>(
@@ -354,8 +357,11 @@ class BannerTypographyAndLayoutTest {
                 val idBox = leftInkBox("#${camp.id}", rect.x + 8f, topMetaY, BannerTypography.CAMPAIGN_CARD_ID)
                 val statusBox = rightInkBox("LOCKED", rect.x + rect.w - 8f, topMetaY, BannerTypography.CAMPAIGN_CARD_STARS)
                 val portraitBox = SimRect(rect.centerX - 23f, rect.y + 62f, 46f, 46f)
-                val titleBox = centeredInkBox(camp.title.take(20), rect.centerX, rect.y + 44f, BannerTypography.CAMPAIGN_CARD_TITLE)
-                val cmdrBox = centeredInkBox(camp.commander.displayName, rect.centerX, rect.y + 18f, BannerTypography.CAMPAIGN_CARD_COMMANDER)
+                val cardTitle = camp.title.take(20)
+                val titleScale = BannerTypography.fitScale(textWidth(cardTitle, BannerTypography.CAMPAIGN_CARD_TITLE), rect.w - 8f, BannerTypography.CAMPAIGN_CARD_TITLE)
+                val cmdrScale = BannerTypography.fitScale(textWidth(camp.commander.displayName, BannerTypography.CAMPAIGN_CARD_COMMANDER), rect.w - 8f, BannerTypography.CAMPAIGN_CARD_COMMANDER)
+                val titleBox = centeredInkBox(cardTitle, rect.centerX, rect.y + 44f, titleScale)
+                val cmdrBox = centeredInkBox(camp.commander.displayName, rect.centerX, rect.y + 18f, cmdrScale)
 
                 assertTrue("${cfg.tag}: #${camp.id} inside card", inside(idBox, rect, 4f, 2f))
                 assertTrue("${cfg.tag}: LOCKED inside card", inside(statusBox, rect, 4f, 2f))
@@ -374,7 +380,12 @@ class BannerTypographyAndLayoutTest {
                 )
 
                 val lessonText = "${camp.title} (${camp.biomeLabel}) - ${camp.lesson}"
-                val lessonBox = centeredInkBox(lessonText, cfg.worldW * 0.5f, l.campaignLessonY, BannerTypography.CAMPAIGN_LESSON)
+                val lessonScale = BannerTypography.fitScale(
+                    textWidth(lessonText, BannerTypography.CAMPAIGN_LESSON),
+                    l.usableW - 24f,
+                    BannerTypography.CAMPAIGN_LESSON,
+                )
+                val lessonBox = centeredInkBox(lessonText, l.usableCenterX, l.campaignLessonY, lessonScale)
                 assertTrue("${cfg.tag}: lesson '$lessonText' fits screen", inside(lessonBox, worldBounds, 12f, 4f))
                 assertFalse("${cfg.tag}: lesson overlaps card $i", overlaps(lessonBox, rect))
                 assertFalse("${cfg.tag}: lesson overlaps back", overlaps(lessonBox, l.campaignBackBtn))
@@ -388,7 +399,7 @@ class BannerTypographyAndLayoutTest {
     @Test
     fun tacticalRailAndFormationModalFitLabelsAndPreventOverlap() {
         for (cfg in viewports) {
-            val l = BannerLayout().apply { recompute(cfg.worldW, cfg.worldH, cfg.safeTop, cfg.safeBottom) }
+            val l = BannerLayout().apply { recompute(cfg.worldW, cfg.worldH, cfg.safeTop, cfg.safeBottom, cfg.safeLeft, cfg.safeRight) }
 
             // Tactical bottom rail buttons
             val tacticalButtons = listOf(
@@ -449,22 +460,41 @@ class BannerTypographyAndLayoutTest {
 
     @Test
     fun strategicRosterChipsEncounterBannerAndTopHudNeverOverlap() {
+        val allCampaignSquadNames = CampaignCatalog.campaigns.flatMap { spec ->
+            spec.initialSquadsFactory().filter { it.side == Side.PLAYER }.map { it.name }
+        } + listOf("Alpha", "Bravo", "River Raiders", "Wall Garrison")
+
         for (cfg in viewports) {
-            val l = BannerLayout().apply { recompute(cfg.worldW, cfg.worldH, cfg.safeTop, cfg.safeBottom) }
-            val topElements = mutableListOf<Pair<String, SimRect>>(
-                "overviewBtn" to l.overviewBtn,
-                "pauseBtn" to l.pauseBtn,
-                "settingsBtn" to l.settingsBtn,
-                "flags" to leftInkBox("FLAGS 10-10", l.overviewBtn.x + l.overviewBtn.w + 14f, l.topHudRect.centerY, BannerTypography.HUD_FLAGS),
-                "squadInfo" to centeredInkBox(
-                    "Wall Garrison: K10 B2 A1 S1 F100 C100",
-                    (l.overviewBtn.x + l.overviewBtn.w + 136f + l.speedButtons[0].x) * 0.5f,
-                    l.topHudRect.centerY,
-                    BannerTypography.HUD_SQUAD_INFO,
-                ),
+            val l = BannerLayout().apply { recompute(cfg.worldW, cfg.worldH, cfg.safeTop, cfg.safeBottom, cfg.safeLeft, cfg.safeRight) }
+            val flagsBox = leftInkBox("FLAGS 10-10", l.overviewBtn.x + l.overviewBtn.w + 14f, l.topHudRect.centerY, BannerTypography.HUD_FLAGS)
+            val spanLeft = flagsBox.x + flagsBox.w + 10f
+            val spanRight = l.speedButtons[0].x - 10f
+            val availSelW = (spanRight - spanLeft).coerceAtLeast(40f)
+
+            for (name in allCampaignSquadNames) {
+                val selInfo = "$name: K10 B2 A1 S1 F100 C100"
+                val selScale = BannerTypography.fitScale(textWidth(selInfo, BannerTypography.HUD_SQUAD_INFO), availSelW, BannerTypography.HUD_SQUAD_INFO)
+                val selBox = centeredInkBox(selInfo, (spanLeft + spanRight) * 0.5f, l.topHudRect.centerY, selScale)
+                val topElements = mutableListOf<Pair<String, SimRect>>(
+                    "overviewBtn" to l.overviewBtn,
+                    "pauseBtn" to l.pauseBtn,
+                    "settingsBtn" to l.settingsBtn,
+                    "flags" to flagsBox,
+                    "squadInfo($name)" to selBox,
+                )
+                l.speedButtons.forEachIndexed { idx, rect -> topElements += "speed$idx" to rect }
+                assertNoOverlaps("${cfg.tag}-StrategicTopHud($name)", topElements)
+            }
+
+            // Physical 64u hit rects in top HUD must not overlap each other
+            val topHitElements = mutableListOf<Pair<String, SimRect>>(
+                "overviewHit" to BannerLayout.touchHitRect(l.overviewBtn),
+                "pauseHit" to BannerLayout.touchHitRect(l.pauseBtn),
+                "settingsHit" to BannerLayout.touchHitRect(l.settingsBtn),
             )
-            l.speedButtons.forEachIndexed { idx, rect -> topElements += "speed$idx" to rect }
-            assertNoOverlaps("${cfg.tag}-StrategicTopHud", topElements)
+            l.speedButtons.forEachIndexed { idx, rect -> topHitElements += "speedHit$idx" to BannerLayout.touchHitRect(rect) }
+            assertNoOverlaps("${cfg.tag}-TopHudHitRects", topHitElements)
+
             for (i in 0 until 3) {
                 val gap = l.speedButtons[i + 1].x - (l.speedButtons[i].x + l.speedButtons[i].w)
                 assertTrue("${cfg.tag}: speed button gap $gap < 8f", gap >= 8f)
@@ -474,15 +504,59 @@ class BannerTypographyAndLayoutTest {
                 l.settingsBtn.x - (l.pauseBtn.x + l.pauseBtn.w) >= 8f,
             )
 
+            // All toast messages fit inside dynamically sized toast pill and never overlap roster chips or encounter banner
+            val toastMessages = listOf(
+                "Cannot split squad (20-squad cap or invalid count)",
+                "Move an ally adjacent (<=14 cap) to join",
+                "Select slots 6-9 to customize positions",
+                "Clear Campaign #9 to unlock!",
+                "Enabled by Android system settings",
+            )
+            for (msg in toastMessages) {
+                val naturalW = textWidth(msg, BannerTypography.TOAST_TEXT)
+                val toastPill = l.toastRectForTextWidth(naturalW)
+                val toastScale = BannerTypography.fitScale(naturalW, toastPill.w - 24f, BannerTypography.TOAST_TEXT)
+                val toastInk = centeredInkBox(msg, toastPill.centerX, toastPill.centerY, toastScale)
+                assertTrue("${cfg.tag}: toast '$msg' must fit inside $toastPill", inside(toastInk, toastPill, padX = 8f, padY = 2f))
+                assertFalse("${cfg.tag}: toast overlaps encounterCard", overlaps(toastPill, l.encounterCard))
+                assertFalse("${cfg.tag}: toast overlaps bottomRailRect", overlaps(toastPill, l.bottomRailRect))
+                assertFalse("${cfg.tag}: toast overlaps topHudRect", overlaps(toastPill, l.topHudRect))
+                for (chip in l.rosterChips) {
+                    assertFalse("${cfg.tag}: toast overlaps rosterChip $chip", overlaps(toastPill, chip))
+                }
+            }
+
             val stripElements = mutableListOf<Pair<String, SimRect>>("encounterCard" to l.encounterCard)
             for (i in l.rosterChips.indices) {
                 val chip = l.rosterChips[i]
                 val labelBox = centeredInkBox("S${i + 1}:14", chip.centerX, chip.centerY, BannerTypography.HUD_ROSTER_CHIP)
                 assertTrue("${cfg.tag}: roster chip $i label fits $chip", inside(labelBox, chip, padX = 6f, padY = 4f))
                 assertFalse("${cfg.tag}: roster chip $i overlaps topHudRect", overlaps(chip, l.topHudRect))
+                assertFalse("${cfg.tag}: roster chip $i hit overlaps topHud button hit", overlaps(BannerLayout.touchHitRect(chip), BannerLayout.touchHitRect(l.overviewBtn)))
                 stripElements += "chip$i" to chip
             }
             assertNoOverlaps("${cfg.tag}-RosterVsEncounter", stripElements)
+
+            // Settings modal physical hit rects never overlap each other
+            val settingsHits = listOf(
+                "audioStyle" to BannerLayout.touchHitRect(l.setAudioStyleBtn),
+                "music" to BannerLayout.touchHitRect(l.setMusicBtn),
+                "sfx" to BannerLayout.touchHitRect(l.setSfxBtn),
+                "haptics" to BannerLayout.touchHitRect(l.setHapticsBtn),
+                "ruleset" to BannerLayout.touchHitRect(l.setRulesetBtn),
+                "autoPause" to BannerLayout.touchHitRect(l.setAutoPauseBtn),
+                "reducedMotion" to BannerLayout.touchHitRect(l.setReducedMotionBtn),
+                "about" to BannerLayout.touchHitRect(l.setAboutBtn),
+                "reset" to BannerLayout.touchHitRect(l.setResetBtn),
+                "close" to BannerLayout.touchHitRect(l.setCloseBtn),
+                "closeX" to BannerLayout.touchHitRect(l.setModalCloseXBtn),
+            )
+            assertNoOverlaps("${cfg.tag}-SettingsHitRects", settingsHits)
+
+            // Formation modal slot hit rects never overlap each other or APPLY hit rect
+            val formationHits = l.formationSlotRects.mapIndexed { idx, r -> "slotHit$idx" to BannerLayout.touchHitRect(r) } +
+                listOf("applyHit" to BannerLayout.touchHitRect(l.formationCloseBtn))
+            assertNoOverlaps("${cfg.tag}-FormationHitRects", formationHits)
 
             // Title screen containment and non-overlap
             val tCard = l.titleCard

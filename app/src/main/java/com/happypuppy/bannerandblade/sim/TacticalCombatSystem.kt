@@ -14,8 +14,8 @@ object TacticalCombatSystem {
 
     const val ARENA_MIN_X = 60f
     const val ARENA_MAX_X = 900f
-    const val ARENA_MIN_Y = 120f
-    const val ARENA_MAX_Y = 430f
+    const val ARENA_MIN_Y = 112f
+    const val ARENA_MAX_Y = 388f
 
     const val KNIGHT_VS_BARBARIAN_MULT = 1.65f
     const val BARBARIAN_VS_ARCHER_MULT = 1.80f
@@ -52,8 +52,10 @@ object TacticalCombatSystem {
         terrain: TerrainType,
         ruleset: Ruleset,
         customFormations: Map<FormationId, CustomFormationLayout> = emptyMap(),
+        fortOwner: Side = Side.NEUTRAL,
     ): TacticalBattleState {
         val isFortSiege = terrain == TerrainType.FORT
+        val effectiveFortOwner = if (isFortSiege) fortOwner else Side.NEUTRAL
         val soldiers = ArrayList<TacticalSoldier>(28)
         var nextId = 1
 
@@ -64,7 +66,7 @@ object TacticalCombatSystem {
             side = Side.PLAYER,
             terrain = terrain,
             enemyHasArchers = enemySquad.archers > 0,
-            isDefenderOnFort = isFortSiege,
+            isDefenderOnFort = isFortSiege && effectiveFortOwner == Side.PLAYER,
             customFormations = customFormations,
         )
         spawnSideSoldiers(
@@ -74,7 +76,7 @@ object TacticalCombatSystem {
             side = Side.ENEMY,
             terrain = terrain,
             enemyHasArchers = playerSquad.archers > 0,
-            isDefenderOnFort = false,
+            isDefenderOnFort = isFortSiege && effectiveFortOwner == Side.ENEMY,
             customFormations = customFormations,
         )
 
@@ -84,6 +86,7 @@ object TacticalCombatSystem {
             tile = tile,
             terrain = terrain,
             isFortSiege = isFortSiege,
+            fortOwner = effectiveFortOwner,
             ruleset = ruleset,
             soldiers = soldiers,
             arrows = ArrayList(32),
@@ -108,11 +111,11 @@ object TacticalCombatSystem {
     ): Int {
         var id = startId
         val condMult = TerrainAndSupplySystem.conditionPowerMultiplier(squad.condition)
-        val terrainBonus = if (side == Side.PLAYER) {
+        val terrainBonus = if (terrain == TerrainType.FORT) {
             if (isDefenderOnFort) TerrainAndSupplySystem.terrainDefenseBonus(terrain, squad.archers > 0)
             else 0f
         } else {
-            0f
+            terrain.combatModifier
         }
         val hpScale = (condMult * (1f + terrainBonus)).coerceIn(0.45f, 1.80f)
 
@@ -359,7 +362,7 @@ object TacticalCombatSystem {
                     }
                     if (s.attackCooldown <= 0f) {
                         val mult = rpsMultiplier(UnitType.ARCHER, nearestFoe.type, isRangedAttack = true)
-                        val fortBonus = if (battle.isFortSiege && s.side == Side.PLAYER) 1.35f else 1.0f
+                        val fortBonus = if (battle.isFortSiege && s.side == battle.fortOwner) 1.35f else 1.0f
                         val arrowDmg = baseDmg * mult * fortBonus
                         val flightDur = (distToFoe / 380f).coerceIn(0.32f, 1.05f)
                         battle.arrows.add(
@@ -508,6 +511,7 @@ object TacticalCombatSystem {
         playerSquad: SquadState,
         enemySquad: SquadState,
         squads: MutableList<SquadState>,
+        map: WarMap? = null,
     ) {
         syncSurvivors(battle, Side.PLAYER, playerSquad)
         syncSurvivors(battle, Side.ENEMY, enemySquad)
@@ -519,10 +523,16 @@ object TacticalCombatSystem {
         if (battle.retreatSide == Side.PLAYER || battle.resolvedWinner == Side.ENEMY) {
             playerSquad.retreatCooldown = 2.0f
             playerSquad.waypoints.clear()
+            if (playerSquad.armedSoldiers > 0) {
+                pushBackRetreatingSquad(map, playerSquad, enemySquad.worldX, enemySquad.worldY)
+            }
         }
         if (battle.retreatSide == Side.ENEMY || battle.resolvedWinner == Side.PLAYER) {
             enemySquad.retreatCooldown = 2.0f
             enemySquad.waypoints.clear()
+            if (enemySquad.armedSoldiers > 0) {
+                pushBackRetreatingSquad(map, enemySquad, playerSquad.worldX, playerSquad.worldY)
+            }
         }
 
         // Remove wiped squads (Spies attached to a wiped armed squad are captured/lost too)
@@ -531,6 +541,23 @@ object TacticalCombatSystem {
         }
         if (enemySquad.armedSoldiers <= 0) {
             squads.removeAll { it.id == enemySquad.id }
+        }
+    }
+
+    private fun pushBackRetreatingSquad(map: WarMap?, squad: SquadState, threatX: Float, threatY: Float) {
+        if (map != null) {
+            TerrainAndSupplySystem.pushSquadAwayFrom(map, squad, threatX, threatY)
+            return
+        }
+        val dx = squad.worldX - threatX
+        val dy = squad.worldY - threatY
+        val dist = hypot(dx, dy)
+        if (dist > 0.01f) {
+            squad.worldX = (squad.worldX + (dx / dist) * 1.1f).coerceIn(0.5f, CampaignCatalog.MAP_W - 0.5f)
+            squad.worldY = (squad.worldY + (dy / dist) * 1.1f).coerceIn(0.5f, CampaignCatalog.MAP_H - 0.5f)
+        } else {
+            val dirX = if (squad.side == Side.PLAYER) -1.1f else 1.1f
+            squad.worldX = (squad.worldX + dirX).coerceIn(0.5f, CampaignCatalog.MAP_W - 0.5f)
         }
     }
 
@@ -560,6 +587,7 @@ object TacticalCombatSystem {
         ruleset: Ruleset,
         prng: SplitMix64,
         customFormations: Map<FormationId, CustomFormationLayout> = emptyMap(),
+        fortOwner: Side = Side.NEUTRAL,
     ): TacticalBattleState {
         val state = createBattleState(
             playerSquad = playerSquad,
@@ -568,6 +596,7 @@ object TacticalCombatSystem {
             terrain = terrain,
             ruleset = ruleset,
             customFormations = customFormations,
+            fortOwner = fortOwner,
         )
         // Auto-resolve gives Archers smart hold-fire discipline in Tactical 16-Bit when melee clashes close in
         val events = ArrayList<SimEvent>(8)

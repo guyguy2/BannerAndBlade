@@ -23,6 +23,11 @@ class BannerEngine(seed: Long = 198401L) {
     val settings: GameSettings
         get() = saveData.settings
 
+    // Non-persisted live OS Reduced Motion override (never mutates saved settings.reducedMotion)
+    var systemReducedMotion: Boolean = false
+    val effectiveReducedMotion: Boolean
+        get() = settings.reducedMotion || systemReducedMotion
+
     var currentCampaign: CampaignSpec = CampaignCatalog.campaigns.first()
         private set
     var map: WarMap = currentCampaign.mapFactory()
@@ -241,14 +246,25 @@ class BannerEngine(seed: Long = 198401L) {
         for (p in playerSquads) {
             for (e in enemySquads) {
                 if (hypot(p.worldX - e.worldX, p.worldY - e.worldY) <= ENCOUNTER_DISTANCE) {
-                    val tile = p.tilePos
-                    val terrain = map.tileAt(tile).terrain
+                    val pTile = map.tileAt(p.tilePos)
+                    val eTile = map.tileAt(e.tilePos)
+                    val battleTile = when {
+                        eTile.terrain == TerrainType.FORT && eTile.owner == Side.ENEMY -> eTile
+                        pTile.terrain == TerrainType.FORT && pTile.owner == Side.PLAYER -> pTile
+                        eTile.terrain == TerrainType.FORT -> eTile
+                        else -> pTile
+                    }
+                    val tile = GridPos(battleTile.x, battleTile.y)
+                    val terrain = battleTile.terrain
+                    val isFort = terrain == TerrainType.FORT
+                    val fortOwner = if (isFort) battleTile.owner else Side.NEUTRAL
                     activeEncounter = EncounterState(
                         playerSquadId = p.id,
                         enemySquadId = e.id,
                         tile = tile,
                         terrain = terrain,
-                        isFortSiege = terrain == TerrainType.FORT,
+                        isFortSiege = isFort,
+                        fortOwner = fortOwner,
                     )
                     outEvents.add(SimEvent.EncounterTriggered)
                     return
@@ -269,6 +285,7 @@ class BannerEngine(seed: Long = 198401L) {
             terrain = enc.terrain,
             ruleset = settings.ruleset,
             customFormations = saveData.customFormations,
+            fortOwner = enc.fortOwner,
         )
         phase = GamePhase.TACTICAL_BATTLE
         outEvents.add(SimEvent.BattleZoomStart)
@@ -288,8 +305,9 @@ class BannerEngine(seed: Long = 198401L) {
             ruleset = settings.ruleset,
             prng = prng,
             customFormations = saveData.customFormations,
+            fortOwner = enc.fortOwner,
         )
-        TacticalCombatSystem.applyBattleOutcomeToSquads(resolved, p, e, squads)
+        TacticalCombatSystem.applyBattleOutcomeToSquads(resolved, p, e, squads, map)
         outEvents.add(SimEvent.SwordClash)
         evaluateStrategicEndState(outEvents)
         hudDirty = true
@@ -298,12 +316,13 @@ class BannerEngine(seed: Long = 198401L) {
     fun retreatEncounter(outEvents: MutableList<SimEvent>) {
         val enc = activeEncounter ?: return
         val p = squads.firstOrNull { it.id == enc.playerSquadId }
+        val e = squads.firstOrNull { it.id == enc.enemySquadId }
         if (p != null) {
             p.retreatCooldown = 2.4f
             p.waypoints.clear()
-            // Step 1 tile back toward nearest friendly village/fort or west edge
-            val backX = (p.tilePos.x - 1).coerceIn(0, map.width - 1)
-            p.worldX = backX + 0.5f
+            val threatX = e?.worldX ?: (p.worldX + 1f)
+            val threatY = e?.worldY ?: p.worldY
+            TerrainAndSupplySystem.pushSquadAwayFrom(map, p, threatX, threatY)
         }
         activeEncounter = null
         outEvents.add(SimEvent.RetreatHorn)
@@ -323,7 +342,7 @@ class BannerEngine(seed: Long = 198401L) {
             val p = squads.firstOrNull { it.id == battle.playerSquadId }
             val e = squads.firstOrNull { it.id == battle.enemySquadId }
             if (p != null && e != null) {
-                TacticalCombatSystem.applyBattleOutcomeToSquads(battle, p, e, squads)
+                TacticalCombatSystem.applyBattleOutcomeToSquads(battle, p, e, squads, map)
             }
             activeBattle = null
             phase = GamePhase.STRATEGIC_MAP
@@ -372,6 +391,7 @@ class BannerEngine(seed: Long = 198401L) {
         squads.firstOrNull { it.id == selectedSquadId && it.totalSoldiers > 0 }
 
     fun orderSelectedSquadTo(goal: GridPos, outEvents: MutableList<SimEvent>): Boolean {
+        if (activeEncounter != null) return false
         val sq = selectedSquad() ?: return false
         if (sq.side != Side.PLAYER) return false
 
@@ -419,6 +439,7 @@ class BannerEngine(seed: Long = 198401L) {
     }
 
     fun splitSelectedSquad(transfer: SquadAndVisibilitySystem.SplitTransfer, outEvents: MutableList<SimEvent>): SquadState? {
+        if (activeEncounter != null) return null
         val sq = selectedSquad() ?: return null
         val child = SquadAndVisibilitySystem.splitSquad(
             map = map,
@@ -434,6 +455,7 @@ class BannerEngine(seed: Long = 198401L) {
     }
 
     fun joinSelectedWithNearest(outEvents: MutableList<SimEvent>): Boolean {
+        if (activeEncounter != null) return false
         val sq = selectedSquad() ?: return false
         val partner = squads.filter { it.side == Side.PLAYER && it.id != sq.id && it.totalSoldiers > 0 }
             .minByOrNull { hypot(it.worldX - sq.worldX, it.worldY - sq.worldY) } ?: return false
@@ -449,6 +471,7 @@ class BannerEngine(seed: Long = 198401L) {
     }
 
     fun haltSelectedSquad(outEvents: MutableList<SimEvent>) {
+        if (activeEncounter != null) return
         selectedSquad()?.let {
             it.waypoints.clear()
             it.mergeTargetSquadId = null

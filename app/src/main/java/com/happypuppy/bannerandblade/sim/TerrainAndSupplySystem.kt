@@ -256,8 +256,12 @@ object TerrainAndSupplySystem {
             if (currentTile.terrain == TerrainType.VILLAGE && currentTile.owner == squad.side) {
                 squad.food = 100f
             } else if (squad.inSupply) {
-                // Supply line cushions food usage and steadily tops rations back up to 85%.
-                squad.food = min(100f, max(squad.food - foodDrain * 0.25f, squad.food + 1.8f * dt).coerceAtMost(85f))
+                // Supply line cushions food usage above 85% and steadily tops rations back up to 85%.
+                squad.food = if (squad.food < 85f) {
+                    min(85f, squad.food + 1.8f * dt)
+                } else {
+                    max(85f, squad.food - foodDrain * 0.25f)
+                }
             } else {
                 squad.food = (squad.food - foodDrain).coerceAtLeast(0f)
             }
@@ -380,5 +384,53 @@ object TerrainAndSupplySystem {
             squad.archers > 0 -> squad.archers--
             squad.spies > 0 -> squad.spies--
         }
+    }
+
+    /**
+     * Pushes a retreating squad 1 tile away from (threatX, threatY), choosing the safest
+     * in-bounds adjacent tile that maximizes distance from the threat while avoiding hazards.
+     */
+    fun pushSquadAwayFrom(map: WarMap, squad: SquadState, threatX: Float, threatY: Float) {
+        val originX = squad.worldX.toInt().coerceIn(0, map.width - 1)
+        val originY = squad.worldY.toInt().coerceIn(0, map.height - 1)
+        val originDist = hypot(squad.worldX - threatX, squad.worldY - threatY)
+        var bestX = originX
+        var bestY = originY
+        var bestScore = Float.NEGATIVE_INFINITY
+
+        for (dy in -1..1) {
+            for (dx in -1..1) {
+                if (dx == 0 && dy == 0) continue
+                val nx = originX + dx
+                val ny = originY + dy
+                if (!map.inBounds(nx, ny)) continue
+                val cx = nx + 0.5f
+                val cy = ny + 0.5f
+                val dist = hypot(cx - threatX, cy - threatY)
+                val tile = map.tileAt(nx, ny)
+                val terrain = tile.terrain
+                var hazardPenalty = 0f
+                if ((terrain == TerrainType.RIVER || terrain == TerrainType.SWAMP) &&
+                    map.waterDanger != HazardLevel.NONE
+                ) {
+                    hazardPenalty += 2.5f + map.waterDanger.ordinal * 1.0f
+                }
+                if (terrain == TerrainType.MOUNTAIN && map.mountainDanger != HazardLevel.NONE) {
+                    hazardPenalty += 2.0f + map.mountainDanger.ordinal * 0.8f
+                }
+                val friendlyBonus = if (tile.owner == squad.side &&
+                    (terrain == TerrainType.VILLAGE || terrain == TerrainType.FORT)
+                ) 0.45f else 0f
+                val distGainBonus = if (dist > originDist + 0.05f) 4.0f else 0f
+                val score = dist * 2.0f + distGainBonus + terrain.speedFactor * 0.6f + friendlyBonus - hazardPenalty
+                if (score > bestScore) {
+                    bestScore = score
+                    bestX = nx
+                    bestY = ny
+                }
+            }
+        }
+        squad.worldX = bestX + 0.5f
+        squad.worldY = bestY + 0.5f
     }
 }

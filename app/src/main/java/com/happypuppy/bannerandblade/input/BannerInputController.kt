@@ -32,12 +32,13 @@ import kotlin.math.hypot
  * Handles tap-select, drag A* routing, drag-to-join, map pan/pinch, tactical class stance deck,
  * custom formation drag grid, and modal input isolation.
  */
-class BannerInputController(
+class BannerInputController internal constructor(
     private val engine: BannerEngine,
-    private val uiViewport: ExtendViewport,
-    private val mapRenderer: StrategicMapRenderer,
+    private val unprojectToWorld: (Float, Float, Vector2) -> Unit,
+    private val worldToGrid: (Float, Float, BannerEngine) -> com.happypuppy.bannerandblade.sim.GridPos?,
     private val splash: StartupSplashController,
-    private val hud: BannerHudAndModals,
+    private val getSplitTransfer: () -> SquadAndVisibilitySystem.SplitTransfer,
+    private val setSplitTransfer: (SquadAndVisibilitySystem.SplitTransfer) -> Unit,
     private val onSaveRequested: () -> Unit,
     private val onResetProgressRequested: () -> Unit,
     private val onOpenPrivacy: () -> Unit,
@@ -46,6 +47,35 @@ class BannerInputController(
     private val onToast: (String, Boolean) -> Unit,
     private val onExitApp: () -> Unit,
 ) : InputAdapter() {
+
+    constructor(
+        engine: BannerEngine,
+        uiViewport: ExtendViewport,
+        mapRenderer: StrategicMapRenderer,
+        splash: StartupSplashController,
+        hud: BannerHudAndModals,
+        onSaveRequested: () -> Unit,
+        onResetProgressRequested: () -> Unit,
+        onOpenPrivacy: () -> Unit,
+        onRateApp: () -> Unit,
+        onEvents: (List<SimEvent>) -> Unit,
+        onToast: (String, Boolean) -> Unit,
+        onExitApp: () -> Unit,
+    ) : this(
+        engine = engine,
+        unprojectToWorld = { sx, sy, out -> uiViewport.unproject(out.set(sx, sy)) },
+        worldToGrid = { wx, wy, eng -> mapRenderer.worldToGrid(wx, wy, eng) },
+        splash = splash,
+        getSplitTransfer = { hud.splitTransfer },
+        setSplitTransfer = { hud.splitTransfer = it },
+        onSaveRequested = onSaveRequested,
+        onResetProgressRequested = onResetProgressRequested,
+        onOpenPrivacy = onOpenPrivacy,
+        onRateApp = onRateApp,
+        onEvents = onEvents,
+        onToast = onToast,
+        onExitApp = onExitApp,
+    )
 
     private val scratchVec = Vector2()
     private val events = ArrayList<SimEvent>(8)
@@ -68,6 +98,18 @@ class BannerInputController(
     // Custom formation grid drag target ("K", "B", or "A")
     private var draggingFormationUnit: UnitType? = null
 
+    fun resetTouchState() {
+        pointer0Down = false
+        pointer1Down = false
+        lastPinchDist = 0f
+        activeDragPointer = -1
+        draggingRoute = false
+        panningMap = false
+        draggingFormationUnit = null
+    }
+
+    internal fun pendingEventBufferSize(): Int = events.size
+
     override fun touchDown(screenX: Int, screenY: Int, pointer: Int, button: Int): Boolean {
         if (pointer == 0) {
             pointer0Down = true; p0X = screenX.toFloat(); p0Y = screenY.toFloat()
@@ -89,7 +131,7 @@ class BannerInputController(
             return true
         }
 
-        uiViewport.unproject(scratchVec.set(screenX.toFloat(), screenY.toFloat()))
+        unprojectToWorld(screenX.toFloat(), screenY.toFloat(), scratchVec)
         val wx = scratchVec.x
         val wy = scratchVec.y
 
@@ -124,7 +166,7 @@ class BannerInputController(
         }
 
         if (pointer != activeDragPointer) return false
-        uiViewport.unproject(scratchVec.set(screenX.toFloat(), screenY.toFloat()))
+        unprojectToWorld(screenX.toFloat(), screenY.toFloat(), scratchVec)
         val wx = scratchVec.x
         val wy = scratchVec.y
 
@@ -135,7 +177,7 @@ class BannerInputController(
 
         if (engine.phase == GamePhase.STRATEGIC_MAP && engine.activeModal == ActiveModal.NONE) {
             if (draggingRoute) {
-                val grid = mapRenderer.worldToGrid(wx, wy, engine)
+                val grid = worldToGrid(wx, wy, engine)
                 if (grid != null) {
                     engine.previewRouteForSelected(grid)
                 }
@@ -157,12 +199,12 @@ class BannerInputController(
         if (pointer == 1) pointer1Down = false
         if (pointer != activeDragPointer) return false
 
-        uiViewport.unproject(scratchVec.set(screenX.toFloat(), screenY.toFloat()))
+        unprojectToWorld(screenX.toFloat(), screenY.toFloat(), scratchVec)
         val wx = scratchVec.x
         val wy = scratchVec.y
 
         if (draggingRoute && engine.phase == GamePhase.STRATEGIC_MAP) {
-            val grid = mapRenderer.worldToGrid(wx, wy, engine)
+            val grid = worldToGrid(wx, wy, engine)
             if (grid != null) {
                 events.clear()
                 if (engine.orderSelectedSquadTo(grid, events)) {
@@ -175,6 +217,21 @@ class BannerInputController(
         draggingRoute = false
         panningMap = false
         activeDragPointer = -1
+        return true
+    }
+
+    override fun touchCancelled(screenX: Int, screenY: Int, pointer: Int, button: Int): Boolean {
+        if (pointer == 0) pointer0Down = false
+        if (pointer == 1) pointer1Down = false
+        lastPinchDist = 0f
+        if (pointer == activeDragPointer) {
+            draggingFormationUnit = null
+            draggingRoute = false
+            panningMap = false
+            activeDragPointer = -1
+            engine.pathPreview = null
+            engine.previewDestination = null
+        }
         return true
     }
 
@@ -215,18 +272,18 @@ class BannerInputController(
                     engine.resumeGame(events)
                 }
             }
-            Input.Keys.V -> if (engine.phase == GamePhase.STRATEGIC_MAP) engine.toggleOverview(events)
+            Input.Keys.V -> if (engine.phase == GamePhase.STRATEGIC_MAP && engine.activeEncounter == null) engine.toggleOverview(events)
             Input.Keys.Z -> if (engine.activeEncounter != null) engine.commandEncounterBattle(events)
-            Input.Keys.J -> if (engine.phase == GamePhase.STRATEGIC_MAP) engine.joinSelectedWithNearest(events)
-            Input.Keys.F -> if (engine.phase == GamePhase.STRATEGIC_MAP || engine.phase == GamePhase.TACTICAL_BATTLE) {
+            Input.Keys.J -> if (engine.phase == GamePhase.STRATEGIC_MAP && engine.activeEncounter == null) engine.joinSelectedWithNearest(events)
+            Input.Keys.F -> if ((engine.phase == GamePhase.STRATEGIC_MAP && engine.activeEncounter == null) || engine.phase == GamePhase.TACTICAL_BATTLE) {
                 val cur = engine.activeBattle?.playerFormation ?: engine.selectedSquad()?.formation ?: FormationId.ARCHER_GUARD
                 val nextIdx = (cur.ordinal + 1) % 5
                 engine.setPlayerFormation(FormationId.entries[nextIdx], events)
             }
-            Input.Keys.NUM_1 -> if (engine.phase == GamePhase.STRATEGIC_MAP) engine.setSpeedScale(0f, events)
-            Input.Keys.NUM_2 -> if (engine.phase == GamePhase.STRATEGIC_MAP) engine.setSpeedScale(0.5f, events)
-            Input.Keys.NUM_3 -> if (engine.phase == GamePhase.STRATEGIC_MAP) engine.setSpeedScale(1.0f, events)
-            Input.Keys.NUM_4 -> if (engine.phase == GamePhase.STRATEGIC_MAP) engine.setSpeedScale(2.0f, events)
+            Input.Keys.NUM_1 -> if (engine.phase == GamePhase.STRATEGIC_MAP && engine.activeEncounter == null) engine.setSpeedScale(0f, events)
+            Input.Keys.NUM_2 -> if (engine.phase == GamePhase.STRATEGIC_MAP && engine.activeEncounter == null) engine.setSpeedScale(0.5f, events)
+            Input.Keys.NUM_3 -> if (engine.phase == GamePhase.STRATEGIC_MAP && engine.activeEncounter == null) engine.setSpeedScale(1.0f, events)
+            Input.Keys.NUM_4 -> if (engine.phase == GamePhase.STRATEGIC_MAP && engine.activeEncounter == null) engine.setSpeedScale(2.0f, events)
             else -> return false
         }
         if (events.isNotEmpty()) onEvents(events)
@@ -236,10 +293,10 @@ class BannerInputController(
     private fun handleTitleTouch(wx: Float, wy: Float): Boolean {
         val lay = engine.layout
         when {
-            lay.titleCampaignBtn.contains(wx, wy) -> { engine.openCampaignSelect(); emit(SimEvent.UiClick) }
-            lay.titleCustomBtn.contains(wx, wy) -> { engine.openCustomBattleSetup(); emit(SimEvent.UiClick) }
-            lay.titleSettingsBtn.contains(wx, wy) -> { engine.activeModal = ActiveModal.SETTINGS; emit(SimEvent.UiClick) }
-            lay.titleAboutBtn.contains(wx, wy) -> { engine.activeModal = ActiveModal.ABOUT; emit(SimEvent.UiClick) }
+            lay.titleCampaignBtn.containsHit(wx, wy) -> { engine.openCampaignSelect(); emit(SimEvent.UiClick) }
+            lay.titleCustomBtn.containsHit(wx, wy) -> { engine.openCustomBattleSetup(); emit(SimEvent.UiClick) }
+            lay.titleSettingsBtn.containsHit(wx, wy) -> { engine.activeModal = ActiveModal.SETTINGS; emit(SimEvent.UiClick) }
+            lay.titleAboutBtn.containsHit(wx, wy) -> { engine.activeModal = ActiveModal.ABOUT; emit(SimEvent.UiClick) }
         }
         return true
     }
@@ -247,7 +304,7 @@ class BannerInputController(
     private fun handleCampaignSelectTouch(wx: Float, wy: Float): Boolean {
         val lay = engine.layout
         for (i in lay.campaignCardRects.indices) {
-            if (lay.campaignCardRects[i].contains(wx, wy)) {
+            if (lay.campaignCardRects[i].containsHit(wx, wy)) {
                 val id = CampaignCatalog.campaigns[i].id
                 if (id <= engine.saveData.unlockedCampaignId) {
                     engine.selectedCampaignId = id
@@ -259,10 +316,10 @@ class BannerInputController(
                 return true
             }
         }
-        if (lay.campaignBackBtn.contains(wx, wy)) {
+        if (lay.campaignBackBtn.containsHit(wx, wy)) {
             engine.returnToTitle()
             emit(SimEvent.UiClick)
-        } else if (lay.campaignLaunchBtn.contains(wx, wy)) {
+        } else if (lay.campaignLaunchBtn.containsHit(wx, wy)) {
             engine.startCampaign(engine.selectedCampaignId)
             emit(SimEvent.BattleZoomStart)
         }
@@ -273,38 +330,38 @@ class BannerInputController(
         val lay = engine.layout
         val cfg = engine.customConfig
         when {
-            lay.customSeedPrevBtn.contains(wx, wy) -> { cfg.seed = (cfg.seed - 1L).coerceAtLeast(1L); emit(SimEvent.UiClick) }
-            lay.customSeedNextBtn.contains(wx, wy) -> { cfg.seed += 1L; emit(SimEvent.UiClick) }
-            lay.customBiomeBtn.contains(wx, wy) -> {
+            lay.customSeedPrevBtn.containsHit(wx, wy) -> { cfg.seed = (cfg.seed - 1L).coerceAtLeast(1L); emit(SimEvent.UiClick) }
+            lay.customSeedNextBtn.containsHit(wx, wy) -> { cfg.seed += 1L; emit(SimEvent.UiClick) }
+            lay.customBiomeBtn.containsHit(wx, wy) -> {
                 cfg.biome = CustomBiome.entries[(cfg.biome.ordinal + 1) % CustomBiome.entries.size]
                 emit(SimEvent.UiClick)
             }
-            lay.customCommanderBtn.contains(wx, wy) -> {
+            lay.customCommanderBtn.containsHit(wx, wy) -> {
                 cfg.commander = CommanderId.entries[(cfg.commander.ordinal + 1) % CommanderId.entries.size]
                 emit(SimEvent.UiClick)
             }
-            lay.customSupplyBtn.contains(wx, wy) -> {
+            lay.customSupplyBtn.containsHit(wx, wy) -> {
                 cfg.supplyLength = SupplyLength.entries[(cfg.supplyLength.ordinal + 1) % SupplyLength.entries.size]
                 emit(SimEvent.UiClick)
             }
-            lay.customFortBtn.contains(wx, wy) -> {
+            lay.customFortBtn.containsHit(wx, wy) -> {
                 cfg.fortTrainingRate = FortTrainingRate.entries[(cfg.fortTrainingRate.ordinal + 1) % FortTrainingRate.entries.size]
                 emit(SimEvent.UiClick)
             }
-            lay.customWaterBtn.contains(wx, wy) -> {
+            lay.customWaterBtn.containsHit(wx, wy) -> {
                 cfg.waterDanger = HazardLevel.entries[(cfg.waterDanger.ordinal + 1) % HazardLevel.entries.size]
                 emit(SimEvent.UiClick)
             }
-            lay.customMountainBtn.contains(wx, wy) -> {
+            lay.customMountainBtn.containsHit(wx, wy) -> {
                 cfg.mountainDanger = HazardLevel.entries[(cfg.mountainDanger.ordinal + 1) % HazardLevel.entries.size]
                 emit(SimEvent.UiClick)
             }
-            lay.customFogBtn.contains(wx, wy) -> {
+            lay.customFogBtn.containsHit(wx, wy) -> {
                 cfg.fogOfWar = !cfg.fogOfWar
                 emit(SimEvent.UiClick)
             }
-            lay.customBackBtn.contains(wx, wy) -> { engine.returnToTitle(); emit(SimEvent.UiClick) }
-            lay.customLaunchBtn.contains(wx, wy) -> { engine.startCustomBattle(cfg); emit(SimEvent.BattleZoomStart) }
+            lay.customBackBtn.containsHit(wx, wy) -> { engine.returnToTitle(); emit(SimEvent.UiClick) }
+            lay.customLaunchBtn.containsHit(wx, wy) -> { engine.startCustomBattle(cfg); emit(SimEvent.BattleZoomStart) }
         }
         return true
     }
@@ -313,31 +370,37 @@ class BannerInputController(
         val lay = engine.layout
         events.clear()
 
-        // 1. Encounter ribbon takes top priority when visible
+        // 1. Encounter ribbon isolates strategic actions (allow only encounter CTAs, Pause, and Settings)
         if (engine.activeEncounter != null) {
             when {
-                lay.encounterCommandBtn.contains(wx, wy) -> {
-                    engine.commandEncounterBattle(events); onEvents(events); return true
+                lay.encounterCommandBtn.containsHit(wx, wy) -> {
+                    engine.commandEncounterBattle(events); onEvents(events)
                 }
-                lay.encounterAutoBtn.contains(wx, wy) -> {
-                    engine.autoResolveEncounter(events); onSaveRequested(); onEvents(events); return true
+                lay.encounterAutoBtn.containsHit(wx, wy) -> {
+                    engine.autoResolveEncounter(events); onSaveRequested(); onEvents(events)
                 }
-                lay.encounterRetreatBtn.contains(wx, wy) -> {
-                    engine.retreatEncounter(events); onEvents(events); return true
+                lay.encounterRetreatBtn.containsHit(wx, wy) -> {
+                    engine.retreatEncounter(events); onEvents(events)
+                }
+                lay.pauseBtn.containsHit(wx, wy) -> {
+                    engine.pauseGame(events); onEvents(events)
+                }
+                lay.settingsBtn.containsHit(wx, wy) -> {
+                    engine.activeModal = ActiveModal.SETTINGS; emit(SimEvent.UiClick)
                 }
             }
+            return true
         }
 
         // 2. Top HUD & speed controls
         when {
-            lay.overviewBtn.contains(wx, wy) -> { engine.toggleOverview(events); onEvents(events); return true }
-            lay.pauseBtn.contains(wx, wy) -> { engine.pauseGame(events); onEvents(events); return true }
-            lay.settingsBtn.contains(wx, wy) -> { engine.activeModal = ActiveModal.SETTINGS; emit(SimEvent.UiClick); return true }
+            lay.overviewBtn.containsHit(wx, wy) -> { engine.toggleOverview(events); onEvents(events); return true }
+            lay.pauseBtn.containsHit(wx, wy) -> { engine.pauseGame(events); onEvents(events); return true }
+            lay.settingsBtn.containsHit(wx, wy) -> { engine.activeModal = ActiveModal.SETTINGS; emit(SimEvent.UiClick); return true }
         }
-        val speeds = floatArrayOf(0f, 0.5f, 1.0f, 2.0f)
         for (i in 0 until 4) {
-            if (lay.speedButtons[i].contains(wx, wy)) {
-                engine.setSpeedScale(speeds[i], events)
+            if (lay.speedButtons[i].containsHit(wx, wy)) {
+                engine.setSpeedScale(SPEEDS[i], events)
                 onEvents(events)
                 return true
             }
@@ -346,7 +409,7 @@ class BannerInputController(
         // 3. Squad Roster strip chips
         val playerSquads = engine.squads.filter { it.side == Side.PLAYER && it.totalSoldiers > 0 }
         for (i in 0 until minOf(playerSquads.size, lay.rosterChips.size)) {
-            if (lay.rosterChips[i].contains(wx, wy)) {
+            if (lay.rosterChips[i].containsHit(wx, wy)) {
                 engine.selectedSquadId = playerSquads[i].id
                 engine.pathPreview = null
                 emit(SimEvent.UiClick)
@@ -356,14 +419,16 @@ class BannerInputController(
 
         // 4. Bottom contextual command rail
         when {
-            lay.stratSplitBtn.contains(wx, wy) -> {
+            lay.stratSplitBtn.containsHit(wx, wy) -> {
                 val sq = engine.selectedSquad()
                 if (sq != null && sq.totalSoldiers > 1) {
-                    hud.splitTransfer = SquadAndVisibilitySystem.SplitTransfer(
-                        knights = if (sq.knights > 1) 1 else 0,
-                        barbarians = if (sq.knights <= 1 && sq.barbarians > 1) 1 else 0,
-                        archers = if (sq.knights <= 1 && sq.barbarians <= 1 && sq.archers > 1) 1 else 0,
-                        spies = if (sq.spies > 0 && sq.armedSoldiers > 0) 1 else 0,
+                    setSplitTransfer(
+                        SquadAndVisibilitySystem.SplitTransfer(
+                            knights = if (sq.knights > 1) 1 else 0,
+                            barbarians = if (sq.knights <= 1 && sq.barbarians > 1) 1 else 0,
+                            archers = if (sq.knights <= 1 && sq.barbarians <= 1 && sq.archers > 1) 1 else 0,
+                            spies = if (sq.spies > 0 && sq.armedSoldiers > 0) 1 else 0,
+                        )
                     )
                     engine.activeModal = ActiveModal.SPLIT_SQUAD
                 } else {
@@ -372,24 +437,24 @@ class BannerInputController(
                 emit(SimEvent.UiClick)
                 return true
             }
-            lay.stratJoinBtn.contains(wx, wy) -> {
+            lay.stratJoinBtn.containsHit(wx, wy) -> {
                 if (!engine.joinSelectedWithNearest(events)) {
                     onToast("Move an ally adjacent (<=14 cap) to join", true)
                 }
                 onEvents(events)
                 return true
             }
-            lay.stratFormationBtn.contains(wx, wy) -> {
+            lay.stratFormationBtn.containsHit(wx, wy) -> {
                 engine.activeModal = ActiveModal.FORMATION_EDITOR
                 emit(SimEvent.UiClick)
                 return true
             }
-            lay.stratHaltBtn.contains(wx, wy) -> {
+            lay.stratHaltBtn.containsHit(wx, wy) -> {
                 engine.haltSelectedSquad(events)
                 onEvents(events)
                 return true
             }
-            lay.stratOverviewBtn.contains(wx, wy) -> {
+            lay.stratOverviewBtn.containsHit(wx, wy) -> {
                 engine.toggleOverview(events)
                 onEvents(events)
                 return true
@@ -402,7 +467,7 @@ class BannerInputController(
             lastTouchX = wx
             lastTouchY = wy
 
-            val grid = mapRenderer.worldToGrid(wx, wy, engine)
+            val grid = worldToGrid(wx, wy, engine)
             if (grid != null) {
                 val tappedFriend = playerSquads.firstOrNull {
                     hypot((it.worldX - (grid.x + 0.5f)), (it.worldY - (grid.y + 0.5f))) <= 0.85f
@@ -430,16 +495,16 @@ class BannerInputController(
         val lay = engine.layout
         events.clear()
         when {
-            lay.pauseBtn.contains(wx, wy) -> engine.pauseGame(events)
-            lay.settingsBtn.contains(wx, wy) -> { engine.activeModal = ActiveModal.SETTINGS; events.add(SimEvent.UiClick) }
-            lay.knightAdvanceBtn.contains(wx, wy) -> engine.setClassStance(UnitType.KNIGHT, ClassStance.ADVANCE, events)
-            lay.knightHoldBtn.contains(wx, wy) -> engine.setClassStance(UnitType.KNIGHT, ClassStance.HOLD, events)
-            lay.barbAdvanceBtn.contains(wx, wy) -> engine.setClassStance(UnitType.BARBARIAN, ClassStance.ADVANCE, events)
-            lay.barbHoldBtn.contains(wx, wy) -> engine.setClassStance(UnitType.BARBARIAN, ClassStance.HOLD, events)
-            lay.archerVolleyBtn.contains(wx, wy) -> engine.setClassStance(UnitType.ARCHER, ClassStance.VOLLEY, events)
-            lay.archerHoldFireBtn.contains(wx, wy) -> engine.setClassStance(UnitType.ARCHER, ClassStance.HOLD_FIRE, events)
-            lay.tacticalFormationBtn.contains(wx, wy) -> { engine.activeModal = ActiveModal.FORMATION_EDITOR; events.add(SimEvent.UiClick) }
-            lay.tacticalRetreatAllBtn.contains(wx, wy) -> engine.retreatAllTactical(events)
+            lay.pauseBtn.containsHit(wx, wy) -> engine.pauseGame(events)
+            lay.settingsBtn.containsHit(wx, wy) -> { engine.activeModal = ActiveModal.SETTINGS; events.add(SimEvent.UiClick) }
+            lay.knightAdvanceBtn.containsHit(wx, wy) -> engine.setClassStance(UnitType.KNIGHT, ClassStance.ADVANCE, events)
+            lay.knightHoldBtn.containsHit(wx, wy) -> engine.setClassStance(UnitType.KNIGHT, ClassStance.HOLD, events)
+            lay.barbAdvanceBtn.containsHit(wx, wy) -> engine.setClassStance(UnitType.BARBARIAN, ClassStance.ADVANCE, events)
+            lay.barbHoldBtn.containsHit(wx, wy) -> engine.setClassStance(UnitType.BARBARIAN, ClassStance.HOLD, events)
+            lay.archerVolleyBtn.containsHit(wx, wy) -> engine.setClassStance(UnitType.ARCHER, ClassStance.VOLLEY, events)
+            lay.archerHoldFireBtn.containsHit(wx, wy) -> engine.setClassStance(UnitType.ARCHER, ClassStance.HOLD_FIRE, events)
+            lay.tacticalFormationBtn.containsHit(wx, wy) -> { engine.activeModal = ActiveModal.FORMATION_EDITOR; events.add(SimEvent.UiClick) }
+            lay.tacticalRetreatAllBtn.containsHit(wx, wy) -> engine.retreatAllTactical(events)
         }
         if (events.isNotEmpty()) onEvents(events)
         return true
@@ -449,14 +514,14 @@ class BannerInputController(
         val lay = engine.layout
         events.clear()
         when {
-            lay.pausePrimaryBtn.contains(wx, wy) -> { engine.resumeGame(events); onEvents(events) }
-            lay.pauseSecondaryBtn.contains(wx, wy) -> {
+            lay.pausePrimaryBtn.containsHit(wx, wy) -> { engine.resumeGame(events); onEvents(events) }
+            lay.pauseSecondaryBtn.containsHit(wx, wy) -> {
                 if (engine.currentCampaign.id == 100) engine.startCustomBattle(engine.customConfig)
                 else engine.startCampaign(engine.currentCampaign.id)
                 emit(SimEvent.BattleZoomStart)
             }
-            lay.pauseTertiaryBtn.contains(wx, wy) -> { engine.activeModal = ActiveModal.SETTINGS; emit(SimEvent.UiClick) }
-            lay.pauseQuaternaryBtn.contains(wx, wy) -> { engine.returnToTitle(); emit(SimEvent.UiClick) }
+            lay.pauseTertiaryBtn.containsHit(wx, wy) -> { engine.activeModal = ActiveModal.SETTINGS; emit(SimEvent.UiClick) }
+            lay.pauseQuaternaryBtn.containsHit(wx, wy) -> { engine.returnToTitle(); emit(SimEvent.UiClick) }
         }
         return true
     }
@@ -465,7 +530,7 @@ class BannerInputController(
         val lay = engine.layout
         onSaveRequested()
         when {
-            lay.endPrimaryBtn.contains(wx, wy) -> {
+            lay.endPrimaryBtn.containsHit(wx, wy) -> {
                 if (engine.phase == GamePhase.VICTORY && engine.currentCampaign.id in 1..9) {
                     engine.startCampaign(engine.currentCampaign.id + 1)
                 } else if (engine.currentCampaign.id == 100) {
@@ -475,7 +540,7 @@ class BannerInputController(
                 }
                 emit(SimEvent.BattleZoomStart)
             }
-            lay.endSecondaryBtn.contains(wx, wy) -> {
+            lay.endSecondaryBtn.containsHit(wx, wy) -> {
                 engine.openCampaignSelect()
                 emit(SimEvent.UiClick)
             }
@@ -499,39 +564,48 @@ class BannerInputController(
         val lay = engine.layout
         val s = engine.settings
         when {
-            lay.setAudioStyleBtn.contains(wx, wy) -> {
+            lay.setAudioStyleBtn.containsHit(wx, wy) -> {
                 s.audioStyle = AudioStyle.entries[(s.audioStyle.ordinal + 1) % AudioStyle.entries.size]
                 onSaveRequested(); emit(SimEvent.UiClick)
             }
-            lay.setMusicBtn.contains(wx, wy) -> { s.musicEnabled = !s.musicEnabled; onSaveRequested(); emit(SimEvent.UiClick) }
-            lay.setSfxBtn.contains(wx, wy) -> { s.sfxEnabled = !s.sfxEnabled; onSaveRequested(); emit(SimEvent.UiClick) }
-            lay.setHapticsBtn.contains(wx, wy) -> { s.hapticsEnabled = !s.hapticsEnabled; onSaveRequested(); emit(SimEvent.UiClick) }
-            lay.setRulesetBtn.contains(wx, wy) -> {
+            lay.setMusicBtn.containsHit(wx, wy) -> { s.musicEnabled = !s.musicEnabled; onSaveRequested(); emit(SimEvent.UiClick) }
+            lay.setSfxBtn.containsHit(wx, wy) -> { s.sfxEnabled = !s.sfxEnabled; onSaveRequested(); emit(SimEvent.UiClick) }
+            lay.setHapticsBtn.containsHit(wx, wy) -> { s.hapticsEnabled = !s.hapticsEnabled; onSaveRequested(); emit(SimEvent.UiClick) }
+            lay.setRulesetBtn.containsHit(wx, wy) -> {
                 s.ruleset = if (s.ruleset == Ruleset.TACTICAL_16BIT) Ruleset.CLASSIC_1984 else Ruleset.TACTICAL_16BIT
                 onSaveRequested(); emit(SimEvent.UiClick)
             }
-            lay.setAutoPauseBtn.contains(wx, wy) -> { s.autoPauseOnEncounter = !s.autoPauseOnEncounter; onSaveRequested(); emit(SimEvent.UiClick) }
-            lay.setReducedMotionBtn.contains(wx, wy) -> { s.reducedMotion = !s.reducedMotion; onSaveRequested(); emit(SimEvent.UiClick) }
-            lay.setAboutBtn.contains(wx, wy) -> { engine.activeModal = ActiveModal.ABOUT; emit(SimEvent.UiClick) }
-            lay.setResetBtn.contains(wx, wy) -> { engine.activeModal = ActiveModal.RESET_CONFIRM; emit(SimEvent.UiClick) }
-            lay.setCloseBtn.contains(wx, wy) || lay.setModalCloseXBtn.contains(wx, wy) -> { engine.activeModal = ActiveModal.NONE; onSaveRequested(); emit(SimEvent.UiClick) }
+            lay.setAutoPauseBtn.containsHit(wx, wy) -> { s.autoPauseOnEncounter = !s.autoPauseOnEncounter; onSaveRequested(); emit(SimEvent.UiClick) }
+            lay.setReducedMotionBtn.containsHit(wx, wy) -> {
+                if (engine.systemReducedMotion) {
+                    onToast("Enabled by Android system settings", false)
+                    emit(SimEvent.UiClick)
+                } else {
+                    s.reducedMotion = !s.reducedMotion
+                    onSaveRequested()
+                    emit(SimEvent.UiClick)
+                }
+            }
+            lay.setAboutBtn.containsHit(wx, wy) -> { engine.activeModal = ActiveModal.ABOUT; emit(SimEvent.UiClick) }
+            lay.setResetBtn.containsHit(wx, wy) -> { engine.activeModal = ActiveModal.RESET_CONFIRM; emit(SimEvent.UiClick) }
+            lay.setCloseBtn.containsHit(wx, wy) || lay.setModalCloseXBtn.containsHit(wx, wy) -> { engine.activeModal = ActiveModal.NONE; onSaveRequested(); emit(SimEvent.UiClick) }
         }
     }
 
     private fun handleAboutTouch(wx: Float, wy: Float) {
         val lay = engine.layout
         when {
-            lay.aboutPrivacyBtn.contains(wx, wy) -> { onOpenPrivacy(); emit(SimEvent.UiClick) }
-            lay.aboutRateBtn.contains(wx, wy) -> { onRateApp(); emit(SimEvent.UiClick) }
-            lay.aboutCloseBtn.contains(wx, wy) || lay.aboutModalCloseXBtn.contains(wx, wy) -> { engine.activeModal = ActiveModal.NONE; emit(SimEvent.UiClick) }
+            lay.aboutPrivacyBtn.containsHit(wx, wy) -> { onOpenPrivacy(); emit(SimEvent.UiClick) }
+            lay.aboutRateBtn.containsHit(wx, wy) -> { onRateApp(); emit(SimEvent.UiClick) }
+            lay.aboutCloseBtn.containsHit(wx, wy) || lay.aboutModalCloseXBtn.containsHit(wx, wy) -> { engine.activeModal = ActiveModal.NONE; emit(SimEvent.UiClick) }
         }
     }
 
     private fun handleResetConfirmTouch(wx: Float, wy: Float) {
         val lay = engine.layout
         when {
-            lay.resetCancelBtn.contains(wx, wy) -> { engine.activeModal = ActiveModal.SETTINGS; emit(SimEvent.UiClick) }
-            lay.resetConfirmBtn.contains(wx, wy) -> {
+            lay.resetCancelBtn.containsHit(wx, wy) -> { engine.activeModal = ActiveModal.SETTINGS; emit(SimEvent.UiClick) }
+            lay.resetConfirmBtn.containsHit(wx, wy) -> {
                 onResetProgressRequested()
                 engine.activeModal = ActiveModal.NONE
                 onToast("Progress reset", false)
@@ -543,7 +617,7 @@ class BannerInputController(
     private fun handleFormationTouch(wx: Float, wy: Float, pointer: Int) {
         val lay = engine.layout
         for (i in 0 until 9) {
-            if (lay.formationSlotRects[i].contains(wx, wy)) {
+            if (lay.formationSlotRects[i].containsHit(wx, wy)) {
                 events.clear()
                 engine.setPlayerFormation(FormationId.entries[i], events)
                 onSaveRequested()
@@ -556,15 +630,16 @@ class BannerInputController(
             if (current.isCustom) {
                 val custom = engine.saveData.customFormations[current] ?: CustomFormationLayout(current)
                 val grid = lay.formationGridRect
-                val pts = listOf(
-                    UnitType.KNIGHT to (grid.x + grid.w * custom.knightX to grid.y + grid.h * custom.knightY),
-                    UnitType.BARBARIAN to (grid.x + grid.w * custom.barbarianX to grid.y + grid.h * custom.barbarianY),
-                    UnitType.ARCHER to (grid.x + grid.w * custom.archerX to grid.y + grid.h * custom.archerY),
-                )
-                val nearest = pts.minByOrNull { hypot(it.second.first - wx, it.second.second - wy) }
-                if (nearest != null) {
+                val dK = hypot(grid.x + grid.w * custom.knightX - wx, grid.y + grid.h * custom.knightY - wy)
+                val dB = hypot(grid.x + grid.w * custom.barbarianX - wx, grid.y + grid.h * custom.barbarianY - wy)
+                val dA = hypot(grid.x + grid.w * custom.archerX - wx, grid.y + grid.h * custom.archerY - wy)
+                var bestUnit = UnitType.KNIGHT
+                var bestDist = dK
+                if (dB < bestDist) { bestDist = dB; bestUnit = UnitType.BARBARIAN }
+                if (dA < bestDist) { bestDist = dA; bestUnit = UnitType.ARCHER }
+                if (bestDist <= FORMATION_MARKER_GRAB_RADIUS) {
                     activeDragPointer = pointer
-                    draggingFormationUnit = nearest.first
+                    draggingFormationUnit = bestUnit
                     updateCustomFormationDrag(wx, wy)
                 }
             } else {
@@ -572,7 +647,7 @@ class BannerInputController(
             }
             return
         }
-        if (lay.formationCloseBtn.contains(wx, wy)) {
+        if (lay.formationCloseBtn.containsHit(wx, wy)) {
             engine.activeModal = ActiveModal.NONE
             onSaveRequested()
             emit(SimEvent.UiClick)
@@ -593,26 +668,27 @@ class BannerInputController(
             else -> prev
         }
         engine.saveData.customFormations[current] = updated
+        events.clear()
         engine.setPlayerFormation(current, events)
     }
 
     private fun handleSplitTouch(wx: Float, wy: Float) {
         val sq = engine.selectedSquad() ?: run { engine.activeModal = ActiveModal.NONE; return }
         val lay = engine.layout
-        val tr = hud.splitTransfer
+        val tr = getSplitTransfer()
         fun canAdd(delta: Int): Boolean = tr.total + delta < sq.totalSoldiers
 
-        hud.splitTransfer = when {
-            lay.splitKnightsMinus.contains(wx, wy) && tr.knights > 0 -> tr.copy(knights = tr.knights - 1)
-            lay.splitKnightsPlus.contains(wx, wy) && tr.knights < sq.knights && canAdd(1) -> tr.copy(knights = tr.knights + 1)
-            lay.splitBarbMinus.contains(wx, wy) && tr.barbarians > 0 -> tr.copy(barbarians = tr.barbarians - 1)
-            lay.splitBarbPlus.contains(wx, wy) && tr.barbarians < sq.barbarians && canAdd(1) -> tr.copy(barbarians = tr.barbarians + 1)
-            lay.splitArchMinus.contains(wx, wy) && tr.archers > 0 -> tr.copy(archers = tr.archers - 1)
-            lay.splitArchPlus.contains(wx, wy) && tr.archers < sq.archers && canAdd(1) -> tr.copy(archers = tr.archers + 1)
-            lay.splitSpyMinus.contains(wx, wy) && tr.spies > 0 -> tr.copy(spies = tr.spies - 1)
-            lay.splitSpyPlus.contains(wx, wy) && tr.spies < sq.spies && canAdd(1) -> tr.copy(spies = tr.spies + 1)
-            lay.splitCancelBtn.contains(wx, wy) -> { engine.activeModal = ActiveModal.NONE; emit(SimEvent.UiClick); return }
-            lay.splitConfirmBtn.contains(wx, wy) -> {
+        val next = when {
+            lay.splitKnightsMinus.containsHit(wx, wy) && tr.knights > 0 -> tr.copy(knights = tr.knights - 1)
+            lay.splitKnightsPlus.containsHit(wx, wy) && tr.knights < sq.knights && canAdd(1) -> tr.copy(knights = tr.knights + 1)
+            lay.splitBarbMinus.containsHit(wx, wy) && tr.barbarians > 0 -> tr.copy(barbarians = tr.barbarians - 1)
+            lay.splitBarbPlus.containsHit(wx, wy) && tr.barbarians < sq.barbarians && canAdd(1) -> tr.copy(barbarians = tr.barbarians + 1)
+            lay.splitArchMinus.containsHit(wx, wy) && tr.archers > 0 -> tr.copy(archers = tr.archers - 1)
+            lay.splitArchPlus.containsHit(wx, wy) && tr.archers < sq.archers && canAdd(1) -> tr.copy(archers = tr.archers + 1)
+            lay.splitSpyMinus.containsHit(wx, wy) && tr.spies > 0 -> tr.copy(spies = tr.spies - 1)
+            lay.splitSpyPlus.containsHit(wx, wy) && tr.spies < sq.spies && canAdd(1) -> tr.copy(spies = tr.spies + 1)
+            lay.splitCancelBtn.containsHit(wx, wy) -> { engine.activeModal = ActiveModal.NONE; emit(SimEvent.UiClick); return }
+            lay.splitConfirmBtn.containsHit(wx, wy) -> {
                 events.clear()
                 val child = engine.splitSelectedSquad(tr, events)
                 if (child == null) onToast("Cannot split squad (20-squad cap or invalid count)", true)
@@ -622,6 +698,7 @@ class BannerInputController(
             }
             else -> return
         }
+        setSplitTransfer(next)
         emit(SimEvent.UiClick)
     }
 
@@ -629,5 +706,10 @@ class BannerInputController(
         events.clear()
         events.add(event)
         onEvents(events)
+    }
+
+    companion object {
+        const val FORMATION_MARKER_GRAB_RADIUS = 48f
+        private val SPEEDS = floatArrayOf(0f, 0.5f, 1.0f, 2.0f)
     }
 }

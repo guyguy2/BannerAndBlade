@@ -170,4 +170,22 @@ class TerrainAndSupplyTest {
         assertEquals(1.0f, TerrainAndSupplySystem.conditionPowerMultiplier(100f), 0.01f)
         assertEquals(0.55f, TerrainAndSupplySystem.conditionPowerMultiplier(0f), 0.01f)
     }
+
+    @Test
+    fun inSupplySquadAtFullFoodDecaysGentlyInsteadOfSnappingTo85() {
+        val map = openMap(supplyLength = SupplyLength.MEDIUM)
+        map.tiles[5 * map.width + 4] = MapTile(4, 5, TerrainType.FORT, Side.PLAYER)
+        val sq = SquadState(1, "Garrison", Side.PLAYER, knights = 4, barbarians = 2, archers = 2, spies = 0, worldX = 4.5f, worldY = 5.5f, food = 100f)
+        val squads = mutableListOf(sq)
+        val prng = SplitMix64(21L)
+        val events = mutableListOf<SimEvent>()
+
+        TerrainAndSupplySystem.stepStrategicMovementAndLogistics(1f / 60f, map, squads, prng = prng, events = events)
+        assertTrue("Expected gentle decay above 85% instead of snapping, got ${sq.food}", sq.food > 99f && sq.food < 100f)
+
+        // Below 85%, supply line should steadily top rations up toward 85%
+        sq.food = 60f
+        TerrainAndSupplySystem.stepStrategicMovementAndLogistics(1f, map, squads, prng = prng, events = events)
+        assertTrue("Expected in-supply recovery below 85%, got ${sq.food}", sq.food > 61f && sq.food <= 85f)
+    }
 }

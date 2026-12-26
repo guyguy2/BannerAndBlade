@@ -80,13 +80,6 @@ class BannerTypographyAndLayoutTest {
         return SimRect(x, bot, w, top - bot)
     }
 
-    private fun rightInkBox(text: String, rightX: Float, centerY: Float, scale: Float): SimRect {
-        val w = textWidth(text, scale)
-        val top = inkTop(centerY, scale)
-        val bot = inkBottom(centerY, scale)
-        return SimRect(rightX - w, bot, w, top - bot)
-    }
-
     private fun overlaps(a: SimRect, b: SimRect): Boolean =
         a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y
 
@@ -258,13 +251,13 @@ class BannerTypographyAndLayoutTest {
                 Triple(l.setCloseBtn, listOf("DONE"), BannerTypography.SETTINGS_DONE_BTN),
             )
             val toggleRowBtns = setOf(l.setMusicBtn, l.setSfxBtn, l.setHapticsBtn, l.setAutoPauseBtn, l.setReducedMotionBtn)
+            val leadingIconBtns = setOf(l.setAudioStyleBtn, l.setRulesetBtn, l.setAboutBtn)
             val elements = mutableListOf<Pair<String, SimRect>>()
             for ((btn, labels, scale) in rowLabels) {
                 assertTrue("${cfg.tag}: button $btn inside settings card $card", inside(btn, card, 12f, 12f))
                 for (text in labels) {
                     val box = when {
-                        btn in toggleRowBtns -> leftInkBox(text, btn.x + 48f, btn.centerY, scale)
-                        btn == l.setAboutBtn -> leftInkBox(text, btn.x + 48f, btn.centerY, scale)
+                        btn in toggleRowBtns || btn in leadingIconBtns -> leftInkBox(text, btn.x + 48f, btn.centerY, scale)
                         else -> centeredInkBox(text, btn.centerX, btn.centerY, scale)
                     }
                     val padRight = if (btn in toggleRowBtns) 68f else 8f
@@ -355,7 +348,10 @@ class BannerTypographyAndLayoutTest {
 
                 val topMetaY = rect.y + rect.h - 15f
                 val idBox = leftInkBox("#${camp.id}", rect.x + 8f, topMetaY, BannerTypography.CAMPAIGN_CARD_ID)
-                val statusBox = rightInkBox("LOCKED", rect.x + rect.w - 8f, topMetaY, BannerTypography.CAMPAIGN_CARD_STARS)
+                // Locked cards draw a vector padlock at (rect.x + rect.w - 16f, topMetaY, scale = 0.72f)
+                val padlockW = 16.4f * 0.72f
+                val padlockH = 20.0f * 0.72f
+                val padlockBox = SimRect(rect.x + rect.w - 16f - padlockW * 0.5f, topMetaY - padlockH * 0.5f, padlockW, padlockH)
                 val portraitBox = SimRect(rect.centerX - 23f, rect.y + 62f, 46f, 46f)
                 val cardTitle = camp.title.take(20)
                 val titleScale = BannerTypography.fitScale(textWidth(cardTitle, BannerTypography.CAMPAIGN_CARD_TITLE), rect.w - 8f, BannerTypography.CAMPAIGN_CARD_TITLE)
@@ -364,7 +360,7 @@ class BannerTypographyAndLayoutTest {
                 val cmdrBox = centeredInkBox(camp.commander.displayName, rect.centerX, rect.y + 18f, cmdrScale)
 
                 assertTrue("${cfg.tag}: #${camp.id} inside card", inside(idBox, rect, 4f, 2f))
-                assertTrue("${cfg.tag}: LOCKED inside card", inside(statusBox, rect, 4f, 2f))
+                assertTrue("${cfg.tag}: Padlock badge inside card", inside(padlockBox, rect, 4f, 2f))
                 assertTrue("${cfg.tag}: '${camp.title}' ($titleBox) fits card $rect", inside(titleBox, rect, 4f, 2f))
                 assertTrue("${cfg.tag}: '${camp.commander.displayName}' ($cmdrBox) fits card $rect", inside(cmdrBox, rect, 4f, 2f))
 
@@ -372,7 +368,7 @@ class BannerTypographyAndLayoutTest {
                     "${cfg.tag}-CampaignCard#${camp.id}",
                     listOf(
                         "id" to idBox,
-                        "status" to statusBox,
+                        "padlock" to padlockBox,
                         "portrait" to portraitBox,
                         "title" to titleBox,
                         "commander" to cmdrBox,
@@ -401,22 +397,25 @@ class BannerTypographyAndLayoutTest {
         for (cfg in viewports) {
             val l = BannerLayout().apply { recompute(cfg.worldW, cfg.worldH, cfg.safeTop, cfg.safeBottom, cfg.safeLeft, cfg.safeRight) }
 
-            // Tactical bottom rail buttons
+            // Tactical bottom rail icon-only buttons (dual-glyph & single-glyph containment + >= 8u gaps)
+            val dualGlyphW = 55f
+            val singleGlyphW = 26f
+            val glyphH = 26f
             val tacticalButtons = listOf(
-                Triple("KNT ADV", l.knightAdvanceBtn, BannerTypography.TACTICAL_STANCE_BTN),
-                Triple("KNT HLD", l.knightHoldBtn, BannerTypography.TACTICAL_STANCE_BTN),
-                Triple("BRB ADV", l.barbAdvanceBtn, BannerTypography.TACTICAL_STANCE_BTN),
-                Triple("BRB HLD", l.barbHoldBtn, BannerTypography.TACTICAL_STANCE_BTN),
-                Triple("VOLLEY", l.archerVolleyBtn, BannerTypography.TACTICAL_STANCE_BTN),
-                Triple("HOLD FIRE", l.archerHoldFireBtn, BannerTypography.TACTICAL_HOLD_FIRE_BTN),
-                Triple("FORM", l.tacticalFormationBtn, BannerTypography.TACTICAL_FORM_BTN),
-                Triple("RETREAT", l.tacticalRetreatAllBtn, BannerTypography.TACTICAL_RETREAT_BTN),
+                Triple("knightAdvance", l.knightAdvanceBtn, dualGlyphW),
+                Triple("knightHold", l.knightHoldBtn, dualGlyphW),
+                Triple("barbAdvance", l.barbAdvanceBtn, dualGlyphW),
+                Triple("barbHold", l.barbHoldBtn, dualGlyphW),
+                Triple("archerVolley", l.archerVolleyBtn, singleGlyphW),
+                Triple("archerHoldFire", l.archerHoldFireBtn, singleGlyphW),
+                Triple("tacticalFormation", l.tacticalFormationBtn, singleGlyphW),
+                Triple("tacticalRetreatAll", l.tacticalRetreatAllBtn, dualGlyphW),
             )
-            for ((label, btn, scale) in tacticalButtons) {
-                val box = centeredInkBox(label, btn.centerX, btn.centerY, scale)
+            for ((name, btn, iconW) in tacticalButtons) {
+                val glyphBox = SimRect(btn.centerX - iconW * 0.5f, btn.centerY - glyphH * 0.5f, iconW, glyphH)
                 assertTrue(
-                    "${cfg.tag}: Tactical '$label' ($box) fits $btn with >= 8u horizontal padding",
-                    inside(box, btn, padX = 8f, padY = 6f),
+                    "${cfg.tag}: Tactical icon '$name' ($glyphBox) fits $btn with >= 8u padding",
+                    inside(glyphBox, btn, padX = 8f, padY = 8f),
                 )
             }
             assertNoOverlaps("${cfg.tag}-TacticalRail", tacticalButtons.map { it.first to it.second })
@@ -536,6 +535,48 @@ class BannerTypographyAndLayoutTest {
                 stripElements += "chip$i" to chip
             }
             assertNoOverlaps("${cfg.tag}-RosterVsEncounter", stripElements)
+
+            // Strategic bottom rail Tier 2 icon + label lockups fit with >= 8u horizontal padding
+            val railIconDiam = 18f
+            val railGap = 7f
+            val stratRailChecks = listOf(
+                Triple("SPLIT", l.stratSplitBtn, BannerTypography.HUD_STRAT_RAIL_BTN),
+                Triple("JOIN", l.stratJoinBtn, BannerTypography.HUD_STRAT_RAIL_BTN),
+                Triple("FORM", l.stratFormationBtn, BannerTypography.HUD_STRAT_RAIL_BTN),
+                Triple("HALT", l.stratHaltBtn, BannerTypography.HUD_STRAT_RAIL_BTN),
+                Triple("OVERVIEW", l.stratOverviewBtn, BannerTypography.HUD_STRAT_OVERVIEW_BTN),
+            )
+            for ((label, btn, baseScale) in stratRailChecks) {
+                val maxTextW = (btn.w - 16f - railIconDiam - railGap).coerceAtLeast(24f)
+                val sc = BannerTypography.fitScale(textWidth(label, baseScale), maxTextW, baseScale)
+                val lockupW = railIconDiam + railGap + textWidth(label, sc)
+                val lockupBox = SimRect(btn.centerX - lockupW * 0.5f, btn.centerY - 12f, lockupW, 24f)
+                assertTrue("${cfg.tag}: Strategic rail '$label' icon+label fits $btn", inside(lockupBox, btn, padX = 7.5f, padY = 6f))
+            }
+
+            // Encounter banner Tier 2 icon + label lockups fit with >= 8u horizontal padding
+            val encIconDiam = 16f
+            val encGap = 6f
+            val encChecks = listOf(
+                "COMMAND" to l.encounterCommandBtn,
+                "AUTO" to l.encounterAutoBtn,
+                "RETREAT" to l.encounterRetreatBtn,
+            )
+            for ((label, btn) in encChecks) {
+                val maxTextW = (btn.w - 16f - encIconDiam - encGap).coerceAtLeast(24f)
+                val sc = BannerTypography.fitScale(textWidth(label, BannerTypography.ENCOUNTER_BTN), maxTextW, BannerTypography.ENCOUNTER_BTN)
+                val lockupW = encIconDiam + encGap + textWidth(label, sc)
+                val lockupBox = SimRect(btn.centerX - lockupW * 0.5f, btn.centerY - 12f, lockupW, 24f)
+                assertTrue("${cfg.tag}: Encounter '$label' icon+label fits $btn", inside(lockupBox, btn, padX = 7.5f, padY = 6f))
+            }
+
+            // Half-speed button (.5x) stacked play glyph + micro-badge fits without overlap
+            val halfBtn = l.speedButtons[1]
+            val halfIconBox = SimRect(halfBtn.centerX - 6f, halfBtn.centerY + 9f - 6f, 12f, 12f)
+            val halfLabelBox = centeredInkBox(".5x", halfBtn.centerX, halfBtn.centerY - 12f, 0.40f)
+            assertTrue("${cfg.tag}: .5x icon inside button", inside(halfIconBox, halfBtn, padX = 4f, padY = 4f))
+            assertTrue("${cfg.tag}: .5x badge inside button", inside(halfLabelBox, halfBtn, padX = 4f, padY = 4f))
+            assertFalse("${cfg.tag}: .5x icon overlaps .5x badge", overlaps(halfIconBox, halfLabelBox))
 
             // Settings modal physical hit rects never overlap each other
             val settingsHits = listOf(

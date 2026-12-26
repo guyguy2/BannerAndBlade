@@ -859,7 +859,7 @@ class BannerLayout {
         }
 
         // Encounter banner centered cleanly below roster strip (>= 12u gap below rosterChips)
-        val encBtnW = 128f
+        val encBtnW = 144f
         val encBtnH = 56f
         val encCardH = 100f
         val encCardTop = chipY - 12f
@@ -882,29 +882,29 @@ class BannerLayout {
         stratHaltBtn = SimRect(stratStartX + (stratW + stratGap) * 3f, railBtnY, stratW, railBtnH)
         stratOverviewBtn = SimRect(stratStartX + (stratW + stratGap) * 4f, railBtnY, stratW, railBtnH)
 
-        // Tactical bottom stance deck (3 unit class groups + Formation + Retreat All)
+        // Tactical bottom stance deck (3 unit class groups + Formation + Retreat All; >= 8u gaps preserved)
         val pairGap = 8f
         val groupGap = 12f
         val stanceW = 102f
         val holdFireW = 120f
         val formW = 76f
         val retreatW = 112f
-        val totalDeckW = stanceW * 5f + holdFireW + formW + retreatW + pairGap * 4f + groupGap * 3f
-        val deckScale = ((usableW - pad * 2f) / totalDeckW).coerceAtMost(1f)
-        val wStance = stanceW * deckScale
-        val wHoldFire = holdFireW * deckScale
-        val wForm = formW * deckScale
-        val wRetreat = retreatW * deckScale
-        val gPair = pairGap * deckScale
-        val gGroup = groupGap * deckScale
-        var tx = usableCenterX - (totalDeckW * deckScale) * 0.5f
-        knightAdvanceBtn = SimRect(tx, railBtnY, wStance, railBtnH); tx += wStance + gPair
-        knightHoldBtn = SimRect(tx, railBtnY, wStance, railBtnH); tx += wStance + gGroup
-        barbAdvanceBtn = SimRect(tx, railBtnY, wStance, railBtnH); tx += wStance + gPair
-        barbHoldBtn = SimRect(tx, railBtnY, wStance, railBtnH); tx += wStance + gGroup
-        archerVolleyBtn = SimRect(tx, railBtnY, wStance, railBtnH); tx += wStance + gPair
-        archerHoldFireBtn = SimRect(tx, railBtnY, wHoldFire, railBtnH); tx += wHoldFire + gGroup
-        tacticalFormationBtn = SimRect(tx, railBtnY, wForm, railBtnH); tx += wForm + gPair
+        val totalGaps = pairGap * 4f + groupGap * 3f
+        val totalBtnW = stanceW * 5f + holdFireW + formW + retreatW
+        val btnScale = ((usableW - pad * 2f - totalGaps) / totalBtnW).coerceAtMost(1f)
+        val wStance = stanceW * btnScale
+        val wHoldFire = holdFireW * btnScale
+        val wForm = formW * btnScale
+        val wRetreat = retreatW * btnScale
+        val totalDeckW = totalBtnW * btnScale + totalGaps
+        var tx = usableCenterX - totalDeckW * 0.5f
+        knightAdvanceBtn = SimRect(tx, railBtnY, wStance, railBtnH); tx += wStance + pairGap
+        knightHoldBtn = SimRect(tx, railBtnY, wStance, railBtnH); tx += wStance + groupGap
+        barbAdvanceBtn = SimRect(tx, railBtnY, wStance, railBtnH); tx += wStance + pairGap
+        barbHoldBtn = SimRect(tx, railBtnY, wStance, railBtnH); tx += wStance + groupGap
+        archerVolleyBtn = SimRect(tx, railBtnY, wStance, railBtnH); tx += wStance + pairGap
+        archerHoldFireBtn = SimRect(tx, railBtnY, wHoldFire, railBtnH); tx += wHoldFire + groupGap
+        tacticalFormationBtn = SimRect(tx, railBtnY, wForm, railBtnH); tx += wForm + pairGap
         tacticalRetreatAllBtn = SimRect(tx, railBtnY, wRetreat, railBtnH)
 
         // Generic Pause / End modal card (64u vertical button pitch for >= 48dp touch targets)

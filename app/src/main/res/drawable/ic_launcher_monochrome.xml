@@ -8,18 +8,18 @@
     <path
         android:fillColor="#FFFFFF"
         android:fillType="evenOdd"
-        android:pathData="M36,34 H72 L70,60 L54,74 L38,60 Z M42,40 H66 L64,57 L54,66 L44,57 Z" />
+        android:pathData="M36,36 H72 L70,62 L54,76 L38,62 Z M42,42 H66 L64,59 L54,68 L44,59 Z" />
     <!-- Diagonal broadsword blade & crossguard -->
     <path
         android:fillColor="#00000000"
         android:strokeColor="#FFFFFF"
         android:strokeWidth="4.2"
         android:strokeLineCap="round"
-        android:pathData="M36,72 L71,37" />
+        android:pathData="M36,74 L71,39" />
     <path
         android:fillColor="#00000000"
         android:strokeColor="#FFFFFF"
         android:strokeWidth="3.2"
         android:strokeLineCap="round"
-        android:pathData="M39,57 L51,69" />
+        android:pathData="M39,59 L51,71" />
 </vector>
